@@ -66,5 +66,3 @@ class _DhTriggerWorker:
             return
         self.diagnostics[f"target_{target}"] += 1
         self._send(target, source.received_ns + session.arm_clutch.stale_after_ns)
-
-
