@@ -98,6 +98,38 @@ def directional_joint_limit_scale(
     return float(scale)
 
 
+def project_outward_joint_delta(
+    joints_rad: list[float] | np.ndarray,
+    delta_q: list[float] | np.ndarray,
+    *,
+    margin_rad: float = DEFAULT_JOINT_LIMIT_MARGIN_RAD,
+    avoidance_zone_rad: float = DEFAULT_JOINT_LIMIT_AVOIDANCE_ZONE_RAD,
+) -> np.ndarray:
+    """Suppress only joint-step components that point farther into a limit.
+
+    Scaling an entire DLS step to zero also stops motion tangent to a joint
+    boundary.  The position-limit constraint applies to one joint coordinate,
+    so remove only the outward component while preserving the remaining IK
+    motion.  Every resulting joint target still passes the shared safety gates.
+    """
+
+    joints = np.asarray(joints_rad, dtype=np.float64)
+    delta = np.asarray(delta_q, dtype=np.float64)
+    projected = delta.copy()
+    zone = max(0.0, float(avoidance_zone_rad))
+    if zone == 0.0:
+        return projected
+
+    for index, (joint, step, (lower, upper)) in enumerate(
+        zip(joints, delta, safe_joint_limits_rad(margin_rad), strict=True)
+    ):
+        if step < 0.0 and float(joint) - lower < zone:
+            projected[index] = 0.0
+        elif step > 0.0 and upper - float(joint) < zone:
+            projected[index] = 0.0
+    return projected
+
+
 def _unit_quat_wxyz(values: list[float] | np.ndarray) -> np.ndarray:
     quat = np.asarray(values, dtype=np.float64)
     if quat.shape != (4,):
@@ -149,6 +181,7 @@ class PalmTargetIkState:
         initial_arm_joints_rad: list[float],
         *,
         mjcf_path: str | Path = DEFAULT_MJCF,
+        tcp_body_name: str = PALM_BODY_NAME,
         ik_gain: float = 0.65,
         ik_damping: float = 0.05,
         ik_max_step_rad: float = 0.025,
@@ -212,7 +245,7 @@ class PalmTargetIkState:
         )
         self.arm_qpos_ids = np.asarray(self.model.jnt_qposadr[self.arm_joint_ids], dtype=np.int32)
         self.arm_dof_ids = np.asarray(self.model.jnt_dofadr[self.arm_joint_ids], dtype=np.int32)
-        self.palm_body_id = self._required_id(mujoco.mjtObj.mjOBJ_BODY, PALM_BODY_NAME)
+        self.palm_body_id = self._required_id(mujoco.mjtObj.mjOBJ_BODY, tcp_body_name)
 
         self.arm_joints_rad = np.asarray(initial_arm_joints_rad, dtype=np.float64)
         self.initial_palm_position_m = np.zeros(3, dtype=np.float64)
@@ -460,14 +493,21 @@ class PalmTargetIkState:
             delta = self._solve_dls_delta(arm_jacobian, error, damping)
             previous_joints = self.arm_joints_rad.copy()
             bounded_delta = np.clip(delta, -self.ik_max_step_rad, self.ik_max_step_rad)
-            if self.ik_solver_mode == "directional_limit_dls" or (
-                self.ik_solver_mode == "joint_limit_multibranch"
-                and self.last_joint_limit_risk >= JOINT_LIMIT_FALLBACK_RISK
-            ):
+            if self.ik_solver_mode == "directional_limit_dls":
                 # Multibranch recovery owns the normal risk-zone solve.  Keep
                 # the existing directional scale only as a final near-boundary
                 # fallback after regularized DLS has already been attempted.
                 bounded_delta *= directional_joint_limit_scale(
+                    previous_joints,
+                    bounded_delta,
+                    margin_rad=self.joint_limit_margin_rad,
+                    avoidance_zone_rad=self.joint_limit_avoidance_zone_rad,
+                )
+            elif (
+                self.ik_solver_mode == "joint_limit_multibranch"
+                and self.last_joint_limit_risk >= JOINT_LIMIT_FALLBACK_RISK
+            ):
+                bounded_delta = project_outward_joint_delta(
                     previous_joints,
                     bounded_delta,
                     margin_rad=self.joint_limit_margin_rad,
@@ -493,13 +533,20 @@ class PalmTargetIkState:
         delta = self._solve_dls_delta(arm_jacobian, error, damping)
         previous_joints = self.arm_joints_rad.copy()
         bounded_delta = np.clip(delta, -self.ik_max_step_rad, self.ik_max_step_rad)
-        if self.ik_solver_mode == "directional_limit_dls" or (
-            self.ik_solver_mode == "joint_limit_multibranch"
-            and self.last_joint_limit_risk >= JOINT_LIMIT_FALLBACK_RISK
-        ):
+        if self.ik_solver_mode == "directional_limit_dls":
             # See the position-only branch above: this is not applied before
             # the joint-limit-aware solve, only at the final boundary fallback.
             bounded_delta *= directional_joint_limit_scale(
+                previous_joints,
+                bounded_delta,
+                margin_rad=self.joint_limit_margin_rad,
+                avoidance_zone_rad=self.joint_limit_avoidance_zone_rad,
+            )
+        elif (
+            self.ik_solver_mode == "joint_limit_multibranch"
+            and self.last_joint_limit_risk >= JOINT_LIMIT_FALLBACK_RISK
+        ):
+            bounded_delta = project_outward_joint_delta(
                 previous_joints,
                 bounded_delta,
                 margin_rad=self.joint_limit_margin_rad,

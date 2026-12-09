@@ -24,6 +24,7 @@ from embodiment_core.robot_limits import (
 from jaka_driver_adapter.palm_target_ik import (
     DEFAULT_JOINT_LIMIT_AVOIDANCE_ZONE_RAD,
     IK_SOLVER_MODES,
+    JOINT_LIMIT_FALLBACK_RISK,
     MJCF_ARM_JOINT_NAMES,
     PalmTargetIkState,
     safe_joint_limits_rad,
@@ -58,6 +59,13 @@ from .se3 import (
 DESIRED_MARKER_BODY = "quest_jaka_desired_tcp_marker"
 ACTUAL_MARKER_BODY = "quest_jaka_actual_tcp_marker"
 PROJECT_DEFAULT_STARTUP_TIMING_GRACE_CYCLES = 25
+CONTROLLER_VALIDATED_TRANSPORT_MODES = {
+    # The Mini2 controller was bench-validated with one-cycle ServoJ commands
+    # at these explicit command-update periods. Keep each as a named mode so a
+    # generic frequency/step mismatch remains rejected.
+    "jaka_62_5hz_step1_controller_validated": (62.5, 1),
+    "jaka_41_667hz_step1_controller_validated": (125.0 / 3.0, 1),
+}
 
 
 class FeasibilityReason(str, Enum):
@@ -336,6 +344,8 @@ class CandidateMetrics:
     alternative_branch_available: bool = False
     far_alternate_branch_found: bool = False
     recovery_disposition: str = ""
+    boundary_projection_active: bool = False
+    boundary_projection_error_m: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -524,6 +534,7 @@ class FeasibilityResult:
     timing: CandidateComputationTiming = field(
         default_factory=CandidateComputationTiming
     )
+    projected_target: Pose6D | None = None
 
 
 def jerk_limited_position_step(
@@ -608,6 +619,14 @@ class ReplayConfig:
     @classmethod
     def load(cls, path: str | Path) -> "ReplayConfig":
         raw = load_yaml(path)
+        if "base_config" in raw:
+            base = load_yaml(raw.pop("base_config"))
+            for key, value in raw.items():
+                if isinstance(value, dict) and isinstance(base.get(key), dict):
+                    base[key] = {**base[key], **value}
+                else:
+                    base[key] = value
+            raw = base
         hardware_adapter = raw.get("hardware_adapter", {})
         if not isinstance(hardware_adapter, dict):
             raise ValueError("hardware_adapter must be a mapping")
@@ -639,14 +658,32 @@ class ReplayConfig:
                 ) from exc
             if not math.isfinite(transport_hz) or transport_hz <= 0.0:
                 raise ValueError("JAKA transport frequency must be finite and positive")
-            if servo_step_num < 1 or not math.isclose(
-                transport_hz,
-                125.0 / servo_step_num,
-                rel_tol=0.0,
-                abs_tol=1e-9,
-            ):
+            native_step_alignment = (
+                servo_step_num >= 1
+                and math.isclose(
+                    transport_hz,
+                    125.0 / servo_step_num,
+                    rel_tol=0.0,
+                    abs_tol=1e-9,
+                )
+            )
+            validated_mode = CONTROLLER_VALIDATED_TRANSPORT_MODES.get(
+                transport_mode
+            )
+            controller_validated_alignment = (
+                validated_mode is not None
+                and math.isclose(
+                    transport_hz,
+                    validated_mode[0],
+                    rel_tol=0.0,
+                    abs_tol=1e-9,
+                )
+                and servo_step_num == validated_mode[1]
+            )
+            if not native_step_alignment and not controller_validated_alignment:
                 raise ValueError(
-                    "JAKA transport mode frequency must equal 125/servo_step_num"
+                    "JAKA transport mode frequency must equal 125/servo_step_num "
+                    "or use a controller-validated explicit transport mode"
                 )
             raw = copy.deepcopy(raw)
             raw.setdefault("rates", {})["jaka_transport_hz"] = transport_hz
@@ -687,9 +724,19 @@ class ReplayConfig:
         configured_step_num = int(
             raw.get("hardware_adapter", {}).get("servo_step_num", 1)
         )
-        if configured_step_num < 1 or servo_period_ns != 8_000_000 * configured_step_num:
+        controller_validated_alignment = (
+            transport_mode
+            in CONTROLLER_VALIDATED_TRANSPORT_MODES
+            and CONTROLLER_VALIDATED_TRANSPORT_MODES[transport_mode]
+            == (float(rates.get("jaka_transport_hz", 125.0)), configured_step_num)
+        )
+        if configured_step_num < 1 or (
+            servo_period_ns != 8_000_000 * configured_step_num
+            and not controller_validated_alignment
+        ):
             raise ValueError(
-                "JAKA servo period must equal 8 ms times servo_step_num"
+                "JAKA servo period must equal 8 ms times servo_step_num "
+                "or use a controller-validated explicit transport mode"
             )
         command_limits = CommandTrajectoryLimits.from_mapping(
             simulation,
@@ -763,6 +810,8 @@ def build_viewer_mjcf(
     output_path: str | Path,
     *,
     arm_only: bool = False,
+    end_effector_component: str | Path | None = None,
+    floor_height_m: float | None = None,
 ) -> Path:
     base = Path(base_path).resolve()
     output = Path(output_path).resolve()
@@ -779,9 +828,39 @@ def build_viewer_mjcf(
             for child in list(actuator):
                 if child.get("name", "").startswith("rh56_"):
                     actuator.remove(child)
+    if end_effector_component is not None:
+        # Keep the canonical JAKA body tree and safety geometry; replace only RH56.
+        for parent in list(root.iter()):
+            for child in list(parent):
+                if any(value.startswith("rh56_") for value in child.attrib.values()):
+                    parent.remove(child)
+        component = ET.parse(end_effector_component).getroot()
+        flange = root.find(".//body[@name='jaka_Link_6']")
+        if flange is None:
+            raise ValueError("canonical JAKA flange not found")
+        for body in component.find("worldbody"):
+            flange.append(copy.deepcopy(body))
+        for section in ("actuator", "equality", "contact", "asset"):
+            additions = component.find(section)
+            if additions is not None:
+                destination = root.find(section)
+                if destination is None:
+                    destination = ET.SubElement(root, section)
+                destination.extend(copy.deepcopy(list(additions)))
     world = root.find("worldbody")
     if world is None:
         raise RuntimeError("MuJoCo model has no worldbody")
+    if floor_height_m is not None:
+        height = float(floor_height_m)
+        if not math.isfinite(height):
+            raise ValueError("floor height must be finite")
+        floor = world.find("geom[@name='floor']")
+        if floor is None or floor.get("type") != "plane":
+            raise ValueError("configured floor height requires the canonical floor plane")
+        position = [float(v) for v in floor.get("pos", "0 0 0").split()]
+        position[2] = height
+        floor.set("pos", " ".join(str(v) for v in position))
+
     # The committed mesh pair Link_0/Link_1 starts with four duplicate ~3 mm
     # penetrations at their shared physical joint.  It is already treated as a
     # baseline-allowed contact by feasibility checks, but leaving contact
@@ -859,6 +938,7 @@ class SharedJakaTargetGenerator:
         self.ik = PalmTargetIkState(
             list(config.initial_arm_joints_rad),
             mjcf_path=path,
+            tcp_body_name=config.raw.get("simulation", {}).get("tcp_body_name", "rh56_R_hand_base_link"),
             ik_gain=config.ik_gain,
             ik_damping=config.ik_damping,
             ik_max_step_rad=config.ik_max_step_rad,
@@ -1092,6 +1172,12 @@ class SharedJakaTargetGenerator:
         phase_started_ns = time.perf_counter_ns()
         self.ik.set_authoritative_arm_joints_rad(ik_seed.tolist())
         seed_fk_ns = time.perf_counter_ns() - phase_started_ns
+        seed_position_error_m = float(
+            np.linalg.norm(
+                np.asarray(target.position_m, dtype=np.float64)
+                - self.ik.current_palm_position_m
+            )
+        )
         phase_started_ns = time.perf_counter_ns()
         current_condition, current_sigma, _ = self._jacobian_quality()
         pre_ik_jacobian_ns = time.perf_counter_ns() - phase_started_ns
@@ -1250,6 +1336,17 @@ class SharedJakaTargetGenerator:
             self._singularity_slowdown_latched = False
         elif slowdown_region:
             self._singularity_slowdown_latched = True
+        if (
+            self._singularity_slowdown_latched
+            and singularity_direction == "TANGENT"
+            and candidate_risk > current_risk
+        ):
+            # Small positive risk changes can stay inside the directional
+            # hysteresis and be accepted as "tangent" on every cycle while
+            # collectively drifting through the slowdown band. Once slowdown
+            # is latched, only a candidate that does not increase Jacobian risk
+            # may use the tangent path.
+            singularity_direction = "TOWARD"
         if hard_singularity:
             singularity_state = "HARD"
         elif self._singularity_slowdown_latched:
@@ -1406,6 +1503,34 @@ class SharedJakaTargetGenerator:
                 and singularity_direction == "TOWARD"
             ):
                 reason = FeasibilityReason.SINGULARITY_SLOWDOWN
+        minimum_projection_progress_m = max(
+            1e-6,
+            limits.ik_position_tolerance_m * 0.01,
+        )
+        boundary_projection_active = bool(
+            reason is FeasibilityReason.IK_POSITION_FAILED
+            and metrics.joint_limit_outward_indices
+            and not metrics.joint_limit_blockers
+            and not metrics.self_collision
+            and not metrics.environment_collision
+            and metrics.ik_orientation_error_rad
+            <= limits.ik_orientation_tolerance_rad
+            and seed_position_error_m - metrics.ik_error_m
+            > minimum_projection_progress_m
+        )
+        if (boundary_projection_active and self._singularity_slowdown_latched
+                and singularity_direction == "TOWARD"):
+            # Projection relaxes position residual only, never the directional
+            # singularity gate that an exact IK solution must also satisfy.
+            boundary_projection_active = False
+            reason = FeasibilityReason.SINGULARITY_SLOWDOWN
+        if boundary_projection_active:
+            reason = FeasibilityReason.ACCEPTED
+            metrics = replace(
+                metrics,
+                boundary_projection_active=True,
+                boundary_projection_error_m=metrics.ik_error_m,
+            )
         if (
             compute_deadline_ns is not None
             and time.perf_counter_ns() >= compute_deadline_ns
@@ -1436,13 +1561,21 @@ class SharedJakaTargetGenerator:
             ik_iterations_completed=self.ik.last_position_target_iterations_completed,
         )
         result = FeasibilityResult(
-            reason is FeasibilityReason.ACCEPTED,
-            reason,
-            tuple(float(v) for v in candidate_q)
+            accepted=reason is FeasibilityReason.ACCEPTED,
+            reason=reason,
+            joint_target_rad=tuple(float(v) for v in candidate_q)
             if reason is FeasibilityReason.ACCEPTED
             else None,
-            metrics,
-            timing,
+            metrics=metrics,
+            timing=timing,
+            projected_target=(
+                self._kinematic_tcp_pose
+                if (
+                    boundary_projection_active
+                    and reason is FeasibilityReason.ACCEPTED
+                )
+                else None
+            ),
         )
         if _allow_recovery:
             self._normal_ik_durations_ms.append(timing.ik_iterations_ms)
@@ -1465,6 +1598,8 @@ class SharedJakaTargetGenerator:
                 generated_monotonic_ns=candidate_generated_ns,
             )
         else:
+            # 被拒绝的 IK 候选只用于诊断，恢复到求解前的权威状态。
+            self.ik.set_authoritative_arm_joints_rad(ik_seed.tolist())
             self.hold_count += 1
         return result
 
@@ -1480,14 +1615,51 @@ class SharedJakaTargetGenerator:
             margin_rad=self.config.feasibility.joint_limit_margin_rad,
             avoidance_zone_rad=self.config.feasibility.joint_limit_avoidance_zone_rad,
         )
+        recovery_risk = max(metrics.joint_limit_risk, seed_risk)
+        if result.reason in {
+            FeasibilityReason.JOINT_LIMIT,
+            FeasibilityReason.IK_POSITION_FAILED,
+            FeasibilityReason.IK_ORIENTATION_FAILED,
+        }:
+            return recovery_risk > 0.0
+        if (
+            result.reason is not FeasibilityReason.ACCEPTED
+            or recovery_risk < JOINT_LIMIT_FALLBACK_RISK
+        ):
+            return False
+        if (
+            result.joint_target_rad is not None
+            and np.allclose(
+                np.asarray(result.joint_target_rad, dtype=np.float64),
+                np.asarray(metrics.ik_seed_rad, dtype=np.float64),
+                rtol=0.0,
+                atol=1e-12,
+            )
+        ):
+            # Startup and explicit hold may legitimately begin inside the
+            # soft avoidance zone. There is no tangential motion to rescue
+            # when the accepted target is exactly the authoritative seed.
+            return False
+        safe_limits = safe_joint_limits_rad(
+            self.config.feasibility.joint_limit_margin_rad
+        )
+        seed_nearest_margin = min(
+            min(
+                float(joint) - lower,
+                upper - float(joint),
+            )
+            for joint, (lower, upper) in zip(
+                metrics.ik_seed_rad,
+                safe_limits,
+                strict=True,
+            )
+        )
+        # A primary candidate that already made real inward progress is a
+        # valid retreat. Otherwise (for example a tangent-only move that
+        # leaves J6 at the boundary), run the bounded recovery seeds.
         return (
-            max(metrics.joint_limit_risk, seed_risk) > 0.0
-            and result.reason
-            in {
-                FeasibilityReason.JOINT_LIMIT,
-                FeasibilityReason.IK_POSITION_FAILED,
-                FeasibilityReason.IK_ORIENTATION_FAILED,
-            }
+            metrics.nearest_safe_joint_limit_margin_rad
+            <= seed_nearest_margin + 1e-6
         )
 
     def _toward_safe_seed(self, seed: np.ndarray) -> np.ndarray:
@@ -1574,6 +1746,11 @@ class SharedJakaTargetGenerator:
         assert result.joint_target_rad is not None
         candidate_q = np.asarray(result.joint_target_rad, dtype=np.float64)
         previous_q = self.last_safe_joint_target.copy()
+        committed_target = (
+            target
+            if result.projected_target is None
+            else result.projected_target
+        )
         prefilter = self.output_feasibility.prefilter(
             candidate_q,
             generated_monotonic_ns=generated_monotonic_ns,
@@ -1584,19 +1761,24 @@ class SharedJakaTargetGenerator:
             prefilter=prefilter,
         )
         self.ik.set_authoritative_arm_joints_rad(candidate_q.tolist())
-        self.ik.target_palm_position_m = np.asarray(target.position_m, dtype=np.float64)
+        self.ik.target_palm_position_m = np.asarray(
+            committed_target.position_m, dtype=np.float64
+        )
         self.ik.target_palm_quaternion_wxyz = (
             None
             if not self.config.mapping.orientation_enabled
             else np.asarray(
-                [target.orientation_xyzw[3], *target.orientation_xyzw[:3]],
+                [
+                    committed_target.orientation_xyzw[3],
+                    *committed_target.orientation_xyzw[:3],
+                ],
                 dtype=np.float64,
             )
         )
         self.ik._forward()
         self.last_safe_joint_target = candidate_q
         self.last_safe_joint_velocity = (candidate_q - previous_q) / max(dt, 1e-6)
-        self.last_safe_target = target
+        self.last_safe_target = committed_target
         self.accepted_metrics.append(result.metrics)
 
     def _try_joint_limit_recovery(
@@ -1654,7 +1836,34 @@ class SharedJakaTargetGenerator:
         self._recovery_durations_ms.append(duration_ms)
         self.recovery_attempted_seed_count += attempted_seeds
         self.recovery_solved_candidate_count += solved_candidates
-        accepted = [candidate for candidate in candidates if candidate.accepted]
+        # An alternate solver seed is not the committed arm state.
+        accepted = [
+            candidate for candidate in candidates
+            if candidate.accepted and (
+                candidate is primary
+                or primary.metrics.current_hard_singularity
+                or not _hard_singularity(
+                    candidate.metrics.jacobian_condition,
+                    candidate.metrics.minimum_jacobian_singular_value,
+                    self.config.feasibility,
+                )
+            ) and (
+                candidate is primary
+                or (
+                    not _slowdown_singularity(
+                        candidate.metrics.jacobian_condition,
+                        candidate.metrics.minimum_jacobian_singular_value,
+                        self.config.feasibility,
+                    )
+                    and not primary.metrics.current_hard_singularity
+                )
+                or _singularity_risk(
+                    candidate.metrics.jacobian_condition,
+                    candidate.metrics.minimum_jacobian_singular_value,
+                    self.config.feasibility,
+                ) <= primary.metrics.current_singularity_risk
+            )
+        ]
         alternative_available = (
             len(accepted) > int(primary.accepted) or far_alternate_found
         )

@@ -10,7 +10,10 @@
 #include <chrono>
 #include <cmath>
 #include <csignal>
+#include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
+#include <string_view>
 #include <cstring>
 #include <fstream>
 #include <fcntl.h>
@@ -19,6 +22,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <sched.h>
 #include <sstream>
 #include <stdexcept>
@@ -172,6 +176,7 @@ struct Options {
   std::uint64_t fake_read_delay_ns = 0;
   std::uint64_t fake_write_delay_ns = 0;
   std::uint64_t fake_fail_after = 0;
+  double fake_tracking_response_fraction = 1.0;
   std::array<double, 6> fake_initial_joints_rad{};
   std::array<double, 6> fake_post_edg_joint_offset_rad{};
   std::array<double, 3> workspace_min_mm{};
@@ -188,6 +193,11 @@ struct Options {
   double maximum_jacobian_condition = 200.0;
   double excessive_tracking_error_abort_rad = 0.35;
   std::uint32_t excessive_tracking_error_consecutive_cycles = 2;
+  double tracking_lead_soft_limit_rad = 0.10;
+  double tracking_lead_hard_limit_rad = 0.14;
+  double tracking_lead_release_rad = 0.08;
+  double tracking_stall_progress_rad = 0.002;
+  std::uint64_t tracking_stall_timeout_ns = 750'000'000;
   double startup_alignment_tolerance_rad = 0.001;
   double maximum_output_joint_velocity_rad_s = M_PI;
   std::array<double, 6> maximum_output_joint_velocity_rad_s_per_joint{
@@ -204,6 +214,8 @@ struct Options {
   std::uint32_t maximum_consecutive_output_acceleration_hold_cycles = 250;
   std::uint32_t startup_timing_grace_cycles = 25;
   bool monitor_controller_health_each_cycle = false;
+  std::uint64_t controller_health_poll_period_ns = 4'000'000;
+  std::uint64_t controller_health_max_age_ns = 30'000'000;
   int control_cpu = -1;
   int control_realtime_priority = -1;
 };
@@ -328,6 +340,9 @@ Options parse_options(int argc, char** argv) {
     else if (a == "--fake-read-delay-us") o.fake_read_delay_ns = std::stoull(value_after(i, argc, argv)) * 1000;
     else if (a == "--fake-write-delay-us") o.fake_write_delay_ns = std::stoull(value_after(i, argc, argv)) * 1000;
     else if (a == "--fake-fail-after") o.fake_fail_after = std::stoull(value_after(i, argc, argv));
+    else if (a == "--fake-tracking-response-fraction")
+      o.fake_tracking_response_fraction =
+          std::stod(value_after(i, argc, argv));
     else if (a == "--fake-initial-joints-rad") o.fake_initial_joints_rad = parse_six(value_after(i, argc, argv), "fake initial joints");
     else if (a == "--fake-post-edg-joint-offset-rad") o.fake_post_edg_joint_offset_rad = parse_six(value_after(i, argc, argv), "fake post-EDG joint offset");
     else if (a == "--workspace-min-mm") { o.workspace_min_mm = parse_xyz(value_after(i, argc, argv)); o.workspace_min_set = true; }
@@ -342,6 +357,18 @@ Options parse_options(int argc, char** argv) {
     else if (a == "--maximum-jacobian-condition") o.maximum_jacobian_condition = std::stod(value_after(i, argc, argv));
     else if (a == "--excessive-tracking-error-abort-rad") o.excessive_tracking_error_abort_rad = std::stod(value_after(i, argc, argv));
     else if (a == "--excessive-tracking-error-consecutive-cycles") o.excessive_tracking_error_consecutive_cycles = static_cast<std::uint32_t>(std::stoul(value_after(i, argc, argv)));
+    else if (a == "--tracking-lead-soft-limit-rad")
+      o.tracking_lead_soft_limit_rad = std::stod(value_after(i, argc, argv));
+    else if (a == "--tracking-lead-hard-limit-rad")
+      o.tracking_lead_hard_limit_rad = std::stod(value_after(i, argc, argv));
+    else if (a == "--tracking-lead-release-rad")
+      o.tracking_lead_release_rad = std::stod(value_after(i, argc, argv));
+    else if (a == "--tracking-stall-progress-rad")
+      o.tracking_stall_progress_rad = std::stod(value_after(i, argc, argv));
+    else if (a == "--tracking-stall-timeout-ms")
+      o.tracking_stall_timeout_ns =
+          static_cast<std::uint64_t>(
+              std::stod(value_after(i, argc, argv)) * 1e6);
     else if (a == "--startup-alignment-tolerance-rad") o.startup_alignment_tolerance_rad = std::stod(value_after(i, argc, argv));
     else if (a == "--maximum-output-joint-velocity-rad-s") {
       o.maximum_output_joint_velocity_rad_s = std::stod(value_after(i, argc, argv));
@@ -363,6 +390,12 @@ Options parse_options(int argc, char** argv) {
     else if (a == "--maximum-consecutive-output-acceleration-hold-cycles") o.maximum_consecutive_output_acceleration_hold_cycles = static_cast<std::uint32_t>(std::stoul(value_after(i, argc, argv)));
     else if (a == "--startup-timing-grace-cycles") o.startup_timing_grace_cycles = static_cast<std::uint32_t>(std::stoul(value_after(i, argc, argv)));
     else if (a == "--monitor-controller-health-each-cycle") o.monitor_controller_health_each_cycle = true;
+    else if (a == "--controller-health-poll-period-ms")
+      o.controller_health_poll_period_ns =
+          static_cast<std::uint64_t>(std::stod(value_after(i, argc, argv)) * 1e6);
+    else if (a == "--controller-health-max-age-ms")
+      o.controller_health_max_age_ns =
+          static_cast<std::uint64_t>(std::stod(value_after(i, argc, argv)) * 1e6);
     else if (a == "--control-cpu") o.control_cpu = std::stoi(value_after(i, argc, argv));
     else if (a == "--control-realtime-priority")
       o.control_realtime_priority = std::stoi(value_after(i, argc, argv));
@@ -375,6 +408,12 @@ Options parse_options(int argc, char** argv) {
       std::cout << "  --recover-output-acceleration-transition\n";
       std::cout << "  --diagnostic-joint-acceleration-boundary-rad-s2 VALUE (shared recoverable boundary)\n";
       std::cout << "  --maximum-output-joint-acceleration-rad-s2 VALUE (native final hard boundary)\n";
+      std::cout << "  --tracking-lead-soft-limit-rad VALUE (start measured-lag backpressure)\n";
+      std::cout << "  --tracking-lead-hard-limit-rad VALUE (stop increasing measured-lag lead)\n";
+      std::cout << "  --tracking-lead-release-rad VALUE (release measured-lag backpressure)\n";
+      std::cout << "  --tracking-stall-timeout-ms VALUE (hard stop if bounded lead cannot progress)\n";
+      std::cout << "  --controller-health-poll-period-ms VALUE (background query delay after completion)\n";
+      std::cout << "  --controller-health-max-age-ms VALUE (hard maximum accepted health snapshot age)\n";
       std::cout << "  --control-cpu CPU (pin only the native control thread; default disabled)\n";
       std::cout << "  --control-realtime-priority PRIORITY (SCHED_FIFO 1..10 for only the native control thread; default disabled)\n";
       std::exit(0);
@@ -385,6 +424,17 @@ Options parse_options(int argc, char** argv) {
     throw std::runtime_error("servo step number must be in [1, 16]");
   if (o.status_every_cycles == 0)
     throw std::runtime_error("status publication cadence must be positive");
+  if (o.controller_health_poll_period_ns < 1'000'000 ||
+      o.controller_health_poll_period_ns > 100'000'000)
+    throw std::runtime_error(
+        "controller health poll period must be in [1, 100] ms");
+  if (o.controller_health_max_age_ns < 10'000'000 ||
+      o.controller_health_max_age_ns > 2'000'000'000 ||
+      o.controller_health_max_age_ns <
+          3 * o.controller_health_poll_period_ns)
+    throw std::runtime_error(
+        "controller health maximum age must be in [10, 2000] ms and at "
+        "least three poll periods");
   if (o.servo_step_num >
       std::numeric_limits<std::uint64_t>::max() / kControllerServoPeriodNs)
     throw std::runtime_error("servo step number overflows servo period");
@@ -441,6 +491,19 @@ Options parse_options(int argc, char** argv) {
           o.excessive_tracking_error_abort_rad <= 1.0 &&
           o.excessive_tracking_error_consecutive_cycles >= 1 &&
           o.excessive_tracking_error_consecutive_cycles <= 10 &&
+          std::isfinite(o.tracking_lead_soft_limit_rad) &&
+          std::isfinite(o.tracking_lead_hard_limit_rad) &&
+          std::isfinite(o.tracking_lead_release_rad) &&
+          o.tracking_lead_release_rad > 0.0 &&
+          o.tracking_lead_release_rad < o.tracking_lead_soft_limit_rad &&
+          o.tracking_lead_soft_limit_rad < o.tracking_lead_hard_limit_rad &&
+          2.0 * o.tracking_lead_hard_limit_rad <
+              o.excessive_tracking_error_abort_rad + 1e-12 &&
+          std::isfinite(o.tracking_stall_progress_rad) &&
+          o.tracking_stall_progress_rad >= 0.0005 &&
+          o.tracking_stall_progress_rad <= 0.01 &&
+          o.tracking_stall_timeout_ns >= 100'000'000 &&
+          o.tracking_stall_timeout_ns <= 2'000'000'000 &&
           std::isfinite(o.startup_alignment_tolerance_rad) &&
           o.startup_alignment_tolerance_rad > 0.0 &&
           o.startup_alignment_tolerance_rad <= 0.01 &&
@@ -466,6 +529,12 @@ Options parse_options(int argc, char** argv) {
           !(o.recover_output_acceleration_transition &&
             o.abort_on_diagnostic_acceleration_boundary)))
       throw std::runtime_error("joint adapter fault-containment settings are invalid");
+    if (uses_fake_backend(o.mode) &&
+        !(std::isfinite(o.fake_tracking_response_fraction) &&
+          o.fake_tracking_response_fraction >= 0.0 &&
+          o.fake_tracking_response_fraction <= 1.0))
+      throw std::runtime_error(
+          "fake tracking response fraction must be in [0, 1]");
     if (!o.emitted_points_file.empty() && !uses_fake_backend(o.mode))
       throw std::runtime_error("emitted point recording is fake-backend/offline only");
     if (!o.cycle_telemetry_file.empty() && o.duration_s > 305.0)
@@ -505,6 +574,15 @@ struct ControllerHealth {
   bool collision = false;
   std::string monitor_failure;
 };
+
+bool controller_health_is_alarm(const ControllerHealth& health) {
+  return !health.monitor_failure.empty() ||
+         health.status_sdk_return_code != ERR_SUCC ||
+         health.estop_sdk_return_code != ERR_SUCC ||
+         health.collision_sdk_return_code != ERR_SUCC ||
+         health.controller_error_code != 0 || health.collision ||
+         health.emergency_stop || !health.powered_on || !health.enabled;
+}
 
 void require_healthy_controller(const ControllerHealth& health) {
   if (!health.monitor_failure.empty())
@@ -738,12 +816,43 @@ class OutputMotionDiagnostics {
     const double selected_boundary =
         std::min(options_.diagnostic_joint_acceleration_boundary_rad_s2,
                  options_.maximum_output_joint_acceleration_rad_s2);
-    // Leave deterministic floating-point headroom for reconstructing velocity
-    // from the selected position on the same command timestamp.
-    return jaka_servo::transition_limited_point(
-        proposed, previous_position_, previous_velocity_,
-        previous_acceleration_, dt_s, selected_boundary,
-        options_.output_joint_jerk_limit_rad_s3);
+    const double a_limit=selected_boundary-std::max(1e-9,selected_boundary*1e-9);
+    const double j_limit=jaka_servo::output_jerk_transition_target(options_.output_joint_jerk_limit_rad_s3);
+    const double frequency=j_limit/a_limit;
+    ResampledServoPoint result=proposed;
+    result.endpoint=false;
+    for(std::size_t joint=0;joint<6;++joint) {
+      const double hard_v=options_.maximum_output_joint_velocity_per_joint_set
+          ? options_.maximum_output_joint_velocity_rad_s_per_joint[joint]
+          : options_.maximum_output_joint_velocity_rad_s;
+      const double v_limit=hard_v-std::max(1e-9,hard_v*1e-9);
+      const double v=previous_velocity_[joint], a=previous_acceleration_[joint];
+      const double step=j_limit*dt_s;
+      // Leave enough velocity margin to brake acceleration with bounded jerk.
+      const double upper_brake=-step+std::sqrt(step*step+2*j_limit*std::max(0.0,v_limit-v));
+      const double lower_brake=step-std::sqrt(step*step+2*j_limit*std::max(0.0,v_limit+v));
+      const double lower=std::max({-a_limit,a-step,(-v_limit-v)/dt_s,lower_brake});
+      const double upper=std::min({a_limit,a+step,(v_limit-v)/dt_s,upper_brake});
+      if(lower>upper) throw std::runtime_error("output velocity/acceleration/jerk transition has no feasible step");
+      const double desired=frequency*frequency*(proposed.position[joint]-previous_position_[joint])-2*frequency*v;
+      const double selected=std::clamp(desired,lower,upper);
+      result.position[joint]=previous_position_[joint]+(v+selected*dt_s)*dt_s;
+    }
+    validate_manufacturer_joint_position_limits(result.position);
+    return result;
+  }
+
+  bool velocity_braking_required(const OutputMotionSample& sample) const {
+    const double jerk=jaka_servo::output_jerk_transition_target(options_.output_joint_jerk_limit_rad_s3);
+    for(std::size_t joint=0;joint<6;++joint) {
+      const double limit=options_.maximum_output_joint_velocity_per_joint_set
+          ? options_.maximum_output_joint_velocity_rad_s_per_joint[joint]
+          : options_.maximum_output_joint_velocity_rad_s;
+      const double outward=std::max(0.0,std::copysign(1.0,sample.velocity[joint])*sample.acceleration[joint]);
+      if(std::abs(sample.velocity[joint])+outward*outward/(2*jerk)>
+         limit-std::max(1e-9,limit*1e-9)) return true;
+    }
+    return false;
   }
 
   const std::array<double, 6>& previous_position() const {
@@ -905,6 +1014,142 @@ class OutputMotionDiagnostics {
   std::uint64_t previous_command_ns_ = 0;
   std::size_t first_recoverable_violating_joint_ = 0;
   bool initialized_ = false;
+};
+
+struct TrackingLeadGovernorUpdate {
+  ResampledServoPoint point{};
+  std::array<double, 6> raw_lead_rad{};
+  std::array<double, 6> prior_lead_rad{};
+  std::array<double, 6> guarded_lead_rad{};
+  std::array<bool, 6> active{};
+  bool modified = false;
+  bool stalled = false;
+  std::size_t stalled_joint = 0;
+};
+
+// Limit only the part of the resampled command that makes the commanded joint
+// lead grow farther from the measured joint. A reversing operator command is
+// never blocked. Once the governor edits a resampled point, the caller must
+// re-anchor the resampler at that point so the next cycle cannot jump back to
+// the original interpolation timeline.
+class TrackingLeadGovernor {
+ public:
+  explicit TrackingLeadGovernor(const Options& options) : options_(options) {}
+
+  TrackingLeadGovernorUpdate apply(
+      const ResampledServoPoint& raw,
+      const std::array<double, 6>& measured,
+      const std::array<double, 6>& previous_emitted,
+      std::uint64_t command_ns) {
+    if (command_ns == 0)
+      throw std::runtime_error("tracking lead governor timestamp is invalid");
+    TrackingLeadGovernorUpdate update{};
+    update.point = raw;
+    for (std::size_t joint = 0; joint < measured.size(); ++joint) {
+      const double requested_step =
+          shortest_joint_difference(raw.position[joint],
+                                    previous_emitted[joint]);
+      const double raw_lead =
+          shortest_joint_difference(raw.position[joint], measured[joint]);
+      const double prior_lead =
+          shortest_joint_difference(previous_emitted[joint], measured[joint]);
+      const bool outward_step =
+          requested_step * raw_lead > 0.0 &&
+          std::abs(raw_lead) >
+              std::abs(prior_lead) + kOutwardStepEpsilon;
+
+      if (!active_[joint] && outward_step &&
+          std::max(std::abs(raw_lead), std::abs(prior_lead)) >=
+              options_.tracking_lead_soft_limit_rad) {
+        active_[joint] = true;
+        ++activation_count_;
+      }
+      if (active_[joint] &&
+          std::abs(prior_lead) <= options_.tracking_lead_release_rad) {
+        active_[joint] = false;
+        stall_anchor_initialized_[joint] = false;
+      }
+
+      double scale = 1.0;
+      if (active_[joint] && outward_step) {
+        const double limiting_magnitude =
+            std::max(std::abs(prior_lead), std::abs(raw_lead));
+        if (limiting_magnitude > options_.tracking_lead_soft_limit_rad) {
+          const double span =
+              options_.tracking_lead_hard_limit_rad -
+              options_.tracking_lead_soft_limit_rad;
+          const double pressure = std::clamp(
+              (limiting_magnitude - options_.tracking_lead_soft_limit_rad) /
+                  span,
+              0.0, 1.0);
+          scale = 1.0 - pressure;
+        }
+      }
+
+      if (active_[joint] && scale < 1.0 - 1e-12) {
+        update.point.position[joint] =
+            previous_emitted[joint] + scale * requested_step;
+        update.modified = true;
+      }
+
+      update.raw_lead_rad[joint] = raw_lead;
+      update.prior_lead_rad[joint] = prior_lead;
+      update.guarded_lead_rad[joint] = shortest_joint_difference(
+          update.point.position[joint], measured[joint]);
+      update.active[joint] = active_[joint];
+
+      const bool waiting_for_progress =
+          active_[joint] &&
+          std::abs(raw_lead) >
+              options_.tracking_lead_soft_limit_rad;
+      if (!waiting_for_progress) {
+        stall_anchor_initialized_[joint] = false;
+        continue;
+      }
+      if (!stall_anchor_initialized_[joint]) {
+        stall_anchor_initialized_[joint] = true;
+        stall_progress_anchor_rad_[joint] = measured[joint];
+        stall_progress_anchor_ns_[joint] = command_ns;
+        continue;
+      }
+      if (std::abs(shortest_joint_difference(
+              measured[joint], stall_progress_anchor_rad_[joint])) >=
+          options_.tracking_stall_progress_rad) {
+        stall_progress_anchor_rad_[joint] = measured[joint];
+        stall_progress_anchor_ns_[joint] = command_ns;
+        continue;
+      }
+      if (command_ns >= stall_progress_anchor_ns_[joint] &&
+          command_ns - stall_progress_anchor_ns_[joint] >=
+              options_.tracking_stall_timeout_ns) {
+        update.stalled = true;
+        update.stalled_joint = joint;
+      }
+    }
+    validate_manufacturer_joint_position_limits(update.point.position);
+    if (update.modified) ++limited_point_count_;
+    if (update.stalled) {
+      ++stalled_cycle_count_;
+      update.point.endpoint = false;
+    }
+    return update;
+  }
+
+  bool active(std::size_t joint) const { return active_[joint]; }
+  std::uint64_t activation_count() const { return activation_count_; }
+  std::uint64_t limited_point_count() const { return limited_point_count_; }
+  std::uint64_t stalled_cycle_count() const { return stalled_cycle_count_; }
+
+ private:
+  static constexpr double kOutwardStepEpsilon = 1e-6;
+  const Options& options_;
+  std::array<bool, 6> active_{};
+  std::array<bool, 6> stall_anchor_initialized_{};
+  std::array<double, 6> stall_progress_anchor_rad_{};
+  std::array<std::uint64_t, 6> stall_progress_anchor_ns_{};
+  std::uint64_t activation_count_ = 0;
+  std::uint64_t limited_point_count_ = 0;
+  std::uint64_t stalled_cycle_count_ = 0;
 };
 
 struct OutputHoldUpdate {
@@ -1362,7 +1607,9 @@ class BoundarySystemObserver {
   std::string runtime_error_;
 };
 
+struct DhFeedback { int initialization=-1, grip=-1, position=-1, rc=-1; std::uint64_t start=0,end=0; };
 struct CycleTelemetry {
+  DhFeedback feedback;
   std::uint64_t monotonic_ns = 0;
   std::uint64_t wall_ns = 0;
   std::uint64_t cycle_start_ns = 0;
@@ -1391,9 +1638,23 @@ struct CycleTelemetry {
   std::uint64_t recovery_sequence = 0;
   double destination_gap_rad = 0.0;
   double selected_progress_rad = 0.0;
+  int dh_position = -1, dh_result = 0;
+  std::uint64_t dh_start_ns = 0, dh_end_ns = 0, measured_at_ns = 0;
+  std::uint64_t health_query_duration_ns = 0;
   bool transition_limited = false;
   bool no_progress_hold = false;
   bool hold_degraded = false;
+  bool tracking_lead_limited = false;
+  bool tracking_error_decreasing = false;
+  std::string tracking_state = "normal";
+  std::array<bool, 6> tracking_backpressure_active{};
+  std::array<double, 6> raw_tracking_lead_rad{};
+  std::array<double, 6> guarded_tracking_lead_rad{};
+  std::array<double, 6> measured_velocity_rad_s{};
+  std::array<double, 6> tracking_error_velocity_rad_s{};
+  double tracking_error_max_rad = 0.0;
+  std::size_t tracking_error_max_joint = 0;
+  std::uint32_t consecutive_tracking_adverse_cycles = 0;
 };
 
 void write_six_json(std::ostream& out, const std::array<double, 6>& values) {
@@ -1403,15 +1664,24 @@ void write_six_json(std::ostream& out, const std::array<double, 6>& values) {
   out << ']';
 }
 
-void write_cycle_telemetry(const Options& options,
-                           const std::vector<CycleTelemetry>& rows) {
-  if (options.cycle_telemetry_file.empty()) return;
-  std::ofstream out(options.cycle_telemetry_file);
-  if (!out) throw std::runtime_error("cannot open cycle telemetry file");
-  out << std::setprecision(17);
-  for (const auto& row : rows) {
+void write_cycle_telemetry_row(const Options& options, const CycleTelemetry& row,
+                               std::ostream& out) {
     out << "{\"host_monotonic_ns\":" << row.monotonic_ns
         << ",\"local_wall_clock_unix_ns\":" << row.wall_ns
+        << ",\"dh_cached_feedback\":{\"source\":\"controller_cache\",\"freshness_verified\":false,\"device_sample_ns\":null"
+        << ",\"valid\":" << (row.feedback.rc==0 ? "true" : "false")
+        << ",\"sdk_result\":" << row.feedback.rc
+        << ",\"query_start_ns\":" << row.feedback.start
+        << ",\"query_end_ns\":" << row.feedback.end
+        << ",\"initialization\":" << row.feedback.initialization
+        << ",\"grip\":" << row.feedback.grip
+        << ",\"position_permille\":" << row.feedback.position << "}"
+        << ",\"dh_position\":" << row.dh_position
+        << ",\"dh_result\":" << row.dh_result
+        << ",\"dh_start_ns\":" << row.dh_start_ns
+        << ",\"dh_end_ns\":" << row.dh_end_ns
+        << ",\"health_query_duration_ns\":" << row.health_query_duration_ns
+        << ",\"measured_at_ns\":" << row.measured_at_ns
         << ",\"cycle_start_ns\":" << row.cycle_start_ns
         << ",\"scheduled_deadline_ns\":" << row.scheduled_deadline_ns
         << ",\"cycle_end_ns\":" << row.cycle_end_ns
@@ -1469,6 +1739,30 @@ void write_cycle_telemetry(const Options& options,
         << ",\"selected_progress_rad\":" << row.selected_progress_rad
         << ",\"no_progress_hold\":"
         << (row.no_progress_hold ? "true" : "false")
+        << ",\"tracking_lead_limited\":"
+        << (row.tracking_lead_limited ? "true" : "false")
+        << ",\"tracking_state\":\"" << row.tracking_state << "\""
+        << ",\"tracking_error_max_rad\":" << row.tracking_error_max_rad
+        << ",\"tracking_error_max_joint_one_based\":"
+        << (row.tracking_error_max_joint + 1)
+        << ",\"tracking_error_decreasing\":"
+        << (row.tracking_error_decreasing ? "true" : "false")
+        << ",\"consecutive_tracking_adverse_cycles\":"
+        << row.consecutive_tracking_adverse_cycles
+        << ",\"tracking_backpressure_active\":[";
+    for (std::size_t joint = 0; joint < row.tracking_backpressure_active.size();
+         ++joint)
+      out << (joint ? "," : "")
+          << (row.tracking_backpressure_active[joint] ? "true" : "false");
+    out << "],\"raw_tracking_lead_rad\":";
+    write_six_json(out, row.raw_tracking_lead_rad);
+    out << ",\"guarded_tracking_lead_rad\":";
+    write_six_json(out, row.guarded_tracking_lead_rad);
+    out << ",\"measured_velocity_rad_s\":";
+    write_six_json(out, row.measured_velocity_rad_s);
+    out << ",\"tracking_error_velocity_rad_s\":";
+    write_six_json(out, row.tracking_error_velocity_rad_s);
+    out
         << ",\"prior_emitted_command_rad\":";
     write_six_json(out, row.prior_emitted);
     out << ",\"prior_emitted_velocity_rad_s\":";
@@ -1502,8 +1796,66 @@ void write_cycle_telemetry(const Options& options,
     out << ",\"raw_output_jerk_rad_s3\":";
     write_six_json(out, row.motion.jerk);
     out << "}\n";
-  }
 }
+
+void write_cycle_telemetry(const Options& options,
+                           const std::vector<CycleTelemetry>& rows) {
+  if (options.cycle_telemetry_file.empty()) return;
+  std::ofstream out(options.cycle_telemetry_file);
+  if (!out) throw std::runtime_error("cannot open cycle telemetry file");
+  out << std::setprecision(17);
+  for(const auto& row: rows) write_cycle_telemetry_row(options,row,out);
+}
+
+// Bounded single-producer/single-consumer queue. Disk I/O is never performed
+// by the servo thread. Overflow or writer failure is a terminal capture fault.
+class LiveCycleWriter {
+ public:
+  explicit LiveCycleWriter(const Options& options): options_(options),
+      rows_(std::make_unique<CycleTelemetry[]>(capacity_)),out_(options.cycle_telemetry_file) {
+    if(!out_) throw std::runtime_error("cannot open live cycle telemetry");
+    out_ << std::setprecision(17);
+    thread_=std::thread([this] { run(); });
+  }
+  ~LiveCycleWriter() { stop(); }
+  void push(const CycleTelemetry& row) {
+    if(failed_.load()) throw std::runtime_error("live cycle telemetry writer failed");
+    const auto head=head_.load(std::memory_order_relaxed);
+    if(head-tail_.load(std::memory_order_acquire)>=capacity_)
+      throw std::runtime_error("live cycle telemetry queue overflow");
+    rows_[head%capacity_]=row;
+    head_.store(head+1,std::memory_order_release);
+  }
+  void stop() noexcept {
+    stopping_.store(true);
+    if(thread_.joinable()) thread_.join();
+  }
+  bool failed() const { return failed_.load(); }
+ private:
+  void run() noexcept {
+    try {
+      while(true) {
+        auto tail=tail_.load(std::memory_order_relaxed);
+        const auto head=head_.load(std::memory_order_acquire);
+        while(tail<head) {
+          write_cycle_telemetry_row(options_,rows_[tail%capacity_],out_);
+          tail_.store(++tail,std::memory_order_release);
+        }
+        out_.flush();
+        if(!out_) { failed_.store(true); return; }
+        if(stopping_.load() && tail==head_.load(std::memory_order_acquire)) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+    } catch(...) { failed_.store(true); }
+  }
+  static constexpr std::size_t capacity_=2048;
+  const Options& options_;
+  std::unique_ptr<CycleTelemetry[]> rows_;
+  std::ofstream out_;
+  std::thread thread_;
+  std::atomic<std::uint64_t> head_{0},tail_{0};
+  std::atomic<bool> stopping_{false},failed_{false};
+};
 
 void write_emitted_points(const Options& options, const std::vector<RecordedServoPoint>& points) {
   if (options.emitted_points_file.empty()) return;
@@ -1545,6 +1897,9 @@ double rotation_distance(const std::array<double, 3>& left_rpy,
 class Backend {
  public:
   virtual ~Backend() = default;
+  virtual DhFeedback read_dh_feedback() { return {}; }
+  virtual void prepare_dh() {}
+  virtual int write_dh_position(int, std::uint64_t, const std::atomic<bool>&, const std::atomic<bool>&) { return 0; }
   virtual void connect() = 0;
   virtual void verify(int tool, int user) = 0;
   virtual void enter_edg() = 0;
@@ -1552,6 +1907,7 @@ class Backend {
   virtual void read(std::array<double, 6>& joints) = 0;
   virtual void read_tcp(CartesianState& pose) = 0;
   virtual ControllerHealth read_controller_health() = 0;
+  virtual void classify_controller_fault(ControllerHealth&) {}
   virtual void solve_ik(const CartesianState& target, const std::array<double, 6>& reference,
                         std::array<double, 6>& solution) = 0;
   virtual double validate_kinematics(const CartesianState& target,
@@ -1566,6 +1922,15 @@ class Backend {
 class FakeBackend final : public Backend {
  public:
   explicit FakeBackend(const Options& o) : options_(o), joints_(o.fake_initial_joints_rad) {}
+  int write_dh_position(int, std::uint64_t expiry,
+                        const std::atomic<bool>& enabled,
+                        const std::atomic<bool>& stopping) override {
+    if(!enabled.load() || stopping.load() || now_ns()>expiry) return -2;
+    if(const char* value=std::getenv("JAKA_DH_FAKE_WRITE_DELAY_MS"))
+      std::this_thread::sleep_for(std::chrono::milliseconds(std::stoi(value)));
+    return 0;
+  }
+
   ~FakeBackend() override { cleanup(); }
   void connect() override { delay(options_.fake_connect_delay_ns); connected_ = true; }
   void verify(int, int) override { if (!connected_) throw std::runtime_error("fake disconnected"); }
@@ -1580,9 +1945,20 @@ class FakeBackend final : public Backend {
   void read(std::array<double, 6>& joints) override { delay(options_.fake_read_delay_ns); fail(); joints = joints_; }
   void read_tcp(CartesianState& pose) override { pose = {}; }
   ControllerHealth read_controller_health() override {
+    if (const char* value = std::getenv("JAKA_FAKE_HEALTH_DELAY_MS"))
+      std::this_thread::sleep_for(std::chrono::milliseconds(std::stoi(value)));
     ControllerHealth health{};
-    health.monotonic_ns = now_ns();
-    health.wall_ns = wall_now_ns();
+    health.monotonic_ns=now_ns(); health.wall_ns=wall_now_ns();
+    if(const char* injected=std::getenv("JAKA_DH_FAKE_STATUS")) {
+      const std::string fault(injected);
+      if(fault=="collision") health.collision=true;
+      else if(fault=="estop") health.emergency_stop=true;
+      else if(fault=="poweroff") health.powered_on=false;
+      else if(fault=="disabled") health.enabled=false;
+      else if(fault=="disconnected" || fault=="invalid")
+        health.status_sdk_return_code=ERR_FUCTION_CALL_ERROR;
+      else if(fault=="error") health.controller_error_code=123;
+    }
     return health;
   }
   void solve_ik(const CartesianState& target, const std::array<double, 6>&,
@@ -1597,7 +1973,14 @@ class FakeBackend final : public Backend {
     return 1.0;
   }
   void command(const std::array<double, 6>& joints,
-               std::uint32_t) override { delay(options_.fake_write_delay_ns); fail(); if (!edg_) throw std::runtime_error("fake EDG inactive"); joints_ = joints; }
+               std::uint32_t) override {
+    delay(options_.fake_write_delay_ns);
+    fail();
+    if (!edg_) throw std::runtime_error("fake EDG inactive");
+    for (std::size_t joint = 0; joint < joints_.size(); ++joint)
+      joints_[joint] += options_.fake_tracking_response_fraction *
+                        (joints[joint] - joints_[joint]);
+  }
   bool edg_active() const noexcept override { return edg_; }
   void cleanup() noexcept override { edg_ = false; connected_ = false; }
   int cleanup_error_code() const noexcept override { return 0; }
@@ -1690,18 +2073,21 @@ class RealBackend final : public Backend {
     health.controller_error_message = status.errmsg;
     health.powered_on = status.powered_on != 0;
     health.enabled = status.enabled != 0;
-    // Keep the healthy-path query to one supported lightweight SDK call.
-    // Once it reports a fault/power transition, classify collision/E-stop;
-    // timing no longer matters because no subsequent ServoJ point is allowed.
-    if (health.status_sdk_return_code != ERR_SUCC || status.errcode != 0 ||
+    return health;
+  }
+  void classify_controller_fault(ControllerHealth& health) override {
+    if (health.status_sdk_return_code != ERR_SUCC ||
+        health.controller_error_code != 0 ||
         !health.powered_on || !health.enabled) {
+      // Already unhealthy: no subsequent ServoJ command is permitted.
+      // Serialize only fault classification with the TIO command channel.
+      std::lock_guard<std::mutex> lock(tcp_mutex_);
       BOOL estop = FALSE, collision = FALSE;
       health.estop_sdk_return_code = robot_.is_in_estop(&estop);
       health.collision_sdk_return_code = robot_.is_in_collision(&collision);
       health.emergency_stop = estop != FALSE;
       health.collision = collision != FALSE;
     }
-    return health;
   }
   void solve_ik(const CartesianState& target, const std::array<double, 6>& reference,
                 std::array<double, 6>& solution) override {
@@ -1788,6 +2174,99 @@ class RealBackend final : public Backend {
     for (std::size_t i = 0; i < joints.size(); ++i) value.jVal[i] = joints[i];
     require_sdk(robot_.edg_servo_j(&value, ABS, servo_step_num), "edg_servo_j");
   }
+  DhFeedback read_dh_feedback() override {
+    std::lock_guard<std::mutex> lock(tcp_mutex_);
+    DhFeedback f; f.start=now_ns(); std::array<SignInfo,256> signals{}; int count=256;
+    f.rc=robot_.get_rs485_signal_info(signals.data(),&count); int found[3]={0,0,0};
+    if(f.rc==0 && count>=0 && count<=256) {
+      for(int i=0;i<count;++i) {
+        const auto& x=signals[i]; if(x.chn_id!=1 || x.sig_type!=3) continue;
+        if(x.sig_addr==0x200) { f.initialization=x.value; ++found[0]; }
+        if(x.sig_addr==0x201) { f.grip=x.value; ++found[1]; }
+        if(x.sig_addr==0x202) { f.position=x.value; ++found[2]; }
+      }
+      if(found[0]!=1 || found[1]!=1 || found[2]!=1 || f.initialization!=1 ||
+         f.grip<0 || f.grip>3 || f.position<0 || f.position>1000) f.rc=-3;
+    } else if(f.rc==0) f.rc=-3;
+    f.end=now_ns(); return f;
+  }
+  void prepare_dh() override {
+    int power = -1, voltage = -1, pin = -1, mode = -1;
+    ModRtuComm comm{};
+    comm.chn_id = 1;
+    require_sdk(robot_.get_tio_vout_param(&power, &voltage), "get_tio_vout_param");
+    require_sdk(robot_.get_tio_pin_mode(2, &pin), "get_tio_pin_mode");
+    require_sdk(robot_.get_rs485_chn_mode(1, &mode), "get_rs485_chn_mode");
+    require_sdk(robot_.get_rs485_chn_comm(&comm), "get_rs485_chn_comm");
+    if (power != 1 || voltage != 0 || pin != 1 || mode != 0 ||
+        comm.slaveId != 1 || comm.baudrate != 115200 || comm.databit != 8 ||
+        comm.stopbit != 1 || comm.parity != 78) {
+      throw std::runtime_error("TIO does not match the DH Demo settings");
+    }
+
+    std::array<SignInfo, 256> signals{};
+    int count = static_cast<int>(signals.size());
+    require_sdk(robot_.get_rs485_signal_info(signals.data(), &count), "get_rs485_signal_info");
+    if (count < 0 || count > static_cast<int>(signals.size())) {
+      throw std::runtime_error("invalid TIO signal count");
+    }
+    int init = -1;
+    int matches = 0;
+    for (int i = 0; i < count; ++i) {
+      const auto& signal = signals[i];
+      if (std::string_view(signal.sig_name, 5) == std::string_view("init\0", 5) &&
+          signal.chn_id == 1 && signal.sig_type == 3 && signal.sig_addr == 0x0200) {
+        init = signal.value;
+        ++matches;
+      }
+    }
+    if (matches == 1 && init != 1) {
+      SignInfo_simple refresh{};
+      std::strncpy(refresh.sig_name, "init", sizeof(refresh.sig_name) - 1);
+      refresh.frequency = 2;
+      require_sdk(robot_.update_tio_rs_signal(refresh), "refresh DH init signal");
+      for (int attempt = 0; attempt < 10 && init != 1; ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        count = static_cast<int>(signals.size());
+        require_sdk(robot_.get_rs485_signal_info(signals.data(), &count), "read DH init");
+        if (count < 0 || count > static_cast<int>(signals.size()))
+          throw std::runtime_error("invalid TIO signal count");
+        matches = 0;
+        for (int i = 0; i < count; ++i) {
+          const auto& signal = signals[i];
+          if (std::string_view(signal.sig_name, 5) == std::string_view("init\0", 5) &&
+              signal.chn_id == 1 && signal.sig_type == 3 && signal.sig_addr == 0x0200) {
+            init = signal.value;
+            ++matches;
+          }
+        }
+        if (matches != 1) break;
+      }
+    }
+    std::cout << "DH_CACHED_INIT=" << init << std::endl;
+    if (matches != 1 || init != 1) {
+      throw std::runtime_error("DH initialization cache is unavailable or not ready");
+    }
+    require_sdk(write_dh_register(0x0101, 20), "DH force");
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    require_sdk(write_dh_register(0x0104, 50), "DH speed");
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  }
+  int write_dh_position(int position, std::uint64_t expiry,
+                        const std::atomic<bool>& enabled,
+                        const std::atomic<bool>& stopping) override {
+    std::lock_guard<std::mutex> lock(tcp_mutex_);
+    const auto now=now_ns();
+    if(!enabled.load() || stopping.load() || expiry<now || expiry-now>250'000'000) return -2;
+    return write_dh_register(0x0103, position);
+  }
+  int write_dh_register(int reg, int value) {
+    std::array<std::uint8_t, 6> payload{
+        1, 6, static_cast<std::uint8_t>(reg >> 8), static_cast<std::uint8_t>(reg),
+        static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
+    return robot_.send_tio_rs_command(1, payload.data(), payload.size());
+  }
+
   bool edg_active() const noexcept override { return edg_; }
   void cleanup() noexcept override {
     if (servo_) { record_cleanup_error(robot_.servo_move_enable(FALSE)); servo_ = false; }
@@ -1811,8 +2290,121 @@ class RealBackend final : public Backend {
   }
   const Options& options_;
   JAKAZuRobot robot_;
+  std::mutex tcp_mutex_;
   bool connected_ = false, edg_ = false, servo_ = false;
   int cleanup_error_code_ = 0;
+};
+
+class AsyncControllerHealthMonitor {
+ public:
+  struct Sample {
+    ControllerHealth health;
+    std::uint64_t query_duration_ns = 0;
+  };
+
+  AsyncControllerHealthMonitor(Backend& backend, std::uint64_t poll_period_ns,
+                               std::uint64_t maximum_age_ns)
+      : backend_(backend),
+        poll_period_ns_(poll_period_ns),
+        maximum_age_ns_(maximum_age_ns) {}
+
+  ~AsyncControllerHealthMonitor() { stop(); }
+
+  Sample start() {
+    if (thread_.joinable())
+      throw std::runtime_error("controller health monitor already started");
+    thread_ = std::thread([this] { run(); });
+
+    std::unique_lock<std::mutex> lock(mutex_);
+    ready_cv_.wait(lock, [this] { return has_sample_; });
+    return Sample{health_, query_duration_ns_};
+  }
+
+  Sample latest(std::uint64_t cycle_start_ns) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!has_sample_)
+      throw std::runtime_error("controller health snapshot is unavailable");
+    Sample sample{health_, query_duration_ns_};
+    if (sample.health.monotonic_ns == 0)
+      throw std::runtime_error(
+          "controller health snapshot has no completion timestamp");
+    const std::uint64_t age_ns =
+        cycle_start_ns >= sample.health.monotonic_ns
+            ? cycle_start_ns - sample.health.monotonic_ns
+            : 0;
+    if (age_ns > maximum_age_ns_)
+      throw std::runtime_error(
+          "controller health snapshot is stale: age_ns=" +
+          std::to_string(age_ns) + " maximum_age_ns=" +
+          std::to_string(maximum_age_ns_));
+    return sample;
+  }
+
+  void stop() noexcept {
+    stopping_.store(true, std::memory_order_release);
+    if (thread_.joinable()) thread_.join();
+  }
+
+  std::uint64_t completed_sample_count() const noexcept {
+    return completed_samples_.load(std::memory_order_relaxed);
+  }
+
+  std::uint64_t alarm_event_count() const noexcept {
+    return alarm_events_.load(std::memory_order_relaxed);
+  }
+
+ private:
+  void run() noexcept {
+    while (!stopping_.load(std::memory_order_acquire)) {
+      const std::uint64_t query_start_ns = now_ns();
+      ControllerHealth health{};
+      std::string query_failure;
+      try {
+        health = backend_.read_controller_health();
+      } catch (const std::exception& error) {
+        query_failure = error.what();
+      } catch (...) {
+        query_failure = "unknown controller health query failure";
+      }
+      const std::uint64_t query_end_ns = now_ns();
+      health.monotonic_ns = query_end_ns;
+      health.wall_ns = wall_now_ns();
+      if (!query_failure.empty()) health.monitor_failure = query_failure;
+      const std::uint64_t query_duration_ns =
+          query_end_ns >= query_start_ns
+              ? query_end_ns - query_start_ns
+              : 0;
+      const bool alarm = controller_health_is_alarm(health);
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        health_ = health;
+        query_duration_ns_ = query_duration_ns;
+        has_sample_ = true;
+      }
+      completed_samples_.fetch_add(1, std::memory_order_relaxed);
+      ready_cv_.notify_all();
+      if (alarm) {
+        alarm_events_.fetch_add(1, std::memory_order_relaxed);
+        return;
+      }
+      if (stopping_.load(std::memory_order_acquire)) return;
+      std::this_thread::sleep_for(
+          std::chrono::nanoseconds(poll_period_ns_));
+    }
+  }
+
+  Backend& backend_;
+  const std::uint64_t poll_period_ns_;
+  const std::uint64_t maximum_age_ns_;
+  mutable std::mutex mutex_;
+  std::condition_variable ready_cv_;
+  ControllerHealth health_;
+  std::uint64_t query_duration_ns_ = 0;
+  bool has_sample_ = false;
+  std::thread thread_;
+  std::atomic<bool> stopping_{false};
+  std::atomic<std::uint64_t> completed_samples_{0};
+  std::atomic<std::uint64_t> alarm_events_{0};
 };
 
 class TargetSocket {
@@ -1826,6 +2418,7 @@ class TargetSocket {
     std::strncpy(address.sun_path, path_.c_str(), sizeof(address.sun_path) - 1);
     if (bind(fd_, reinterpret_cast<sockaddr*>(&address), sizeof(address)) < 0) throw std::runtime_error("target socket bind failed");
   }
+  int descriptor() const noexcept { return fd_; }
   ~TargetSocket() { shutdown(); }
   void shutdown() noexcept {
     if (fd_ >= 0) {
@@ -1884,6 +2477,84 @@ class StatusSender {
  private:
   int fd_ = -1;
   std::string path_;
+};
+
+
+// One SDK login remains authoritative. TIO writes run on this thread.
+// The SDK documents get_robot_status_simple as thread-safe. Only that
+// lightweight query runs in the background health monitor; every ServoJ
+// command remains on the real-time control thread.
+class AsyncDhOutput {
+ public:
+  struct Snapshot { DhFeedback feedback; int position=-1, result=0; std::uint64_t start=0,end=0; };
+  AsyncDhOutput(Backend& backend, const char* path): backend_(backend),socket_(path) {
+    backend_.prepare_dh();
+    thread_=std::thread([this] { run(); });
+  }
+  ~AsyncDhOutput() { stop(); }
+  void stop() noexcept {
+    enabled_.store(false); stopping_.store(true);
+    if(thread_.joinable()) thread_.join();
+  }
+  void authorize(bool enabled) { enabled_.store(enabled); }
+  bool failed() const { return failed_.load(); }
+  void check() const {
+    if(failed_.load()) throw std::runtime_error("DH asynchronous write failed");
+  }
+  Snapshot snapshot() const {
+    Snapshot result{};
+    const auto before=version_.load();
+    if(before&1) return result;
+    result.feedback={fb_init_.load(),fb_grip_.load(),fb_pos_.load(),fb_rc_.load(),fb_start_.load(),fb_end_.load()};
+    result.position=position_.load(); result.result=result_.load();
+    result.start=start_.load(); result.end=end_.load();
+    if(before!=version_.load()) return Snapshot{};
+    return result;
+  }
+ private:
+  void run() noexcept {
+    std::uint64_t expiry=0,next_write=0,next_feedback=0;
+    std::int64_t position=-1,last=-1;
+    try {
+      while(!stopping_.load()) {
+        struct Packet { std::uint64_t expiry; std::int64_t position; } packet{};
+        // Bounded drain, newest authorized request wins; no queued motions.
+        for(int i=0;i<32;++i) {
+          const auto n=recv(socket_fd(),&packet,sizeof(packet),MSG_DONTWAIT|MSG_TRUNC);
+          if(n<0) break;
+          if(n==static_cast<ssize_t>(sizeof(packet)) && (packet.position==-1 || packet.position==0 || packet.position==1000)) {
+            expiry=packet.expiry; position=packet.position;
+          }
+        }
+        const auto now=now_ns();
+        if(enabled_.load() && !stopping_.load() && position>=0 && position!=last &&
+           now>=next_write && expiry>=now && expiry-now<=250'000'000) {
+          const int rc=backend_.write_dh_position(static_cast<int>(position),expiry,enabled_,stopping_);
+          if(rc==-2) continue;
+          const auto done=now_ns();
+          version_.fetch_add(1);
+          position_.store(static_cast<int>(position)); result_.store(rc);
+          start_.store(now); end_.store(done); version_.fetch_add(1);
+          if(rc!=0) { failed_.store(true); return; }
+          last=position; next_write=done+300'000'000;
+        }
+        if(std::getenv("JAKA_DH_FEEDBACK_CACHE") && now_ns()>=next_feedback && !stopping_.load()) {
+          const auto f=backend_.read_dh_feedback(); version_.fetch_add(1);
+          fb_init_.store(f.initialization); fb_grip_.store(f.grip); fb_pos_.store(f.position); fb_rc_.store(f.rc);
+          fb_start_.store(f.start); fb_end_.store(f.end); version_.fetch_add(1);
+          next_feedback=f.end+50'000'000;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+    } catch(...) { failed_.store(true); }
+  }
+  int socket_fd() const { return socket_.descriptor(); }
+  Backend& backend_; TargetSocket socket_; std::thread thread_;
+  std::atomic<bool> enabled_{false},stopping_{false},failed_{false};
+  std::atomic<std::uint64_t> version_{0},start_{0},end_{0};
+  std::atomic<int> position_{-1},result_{0};
+  std::atomic<int> fb_init_{-1},fb_grip_{-1},fb_pos_{-1},fb_rc_{-1};
+  std::atomic<std::uint64_t> fb_start_{0},fb_end_{0};
 };
 
 class JerkBoundedJointTracker {
@@ -1954,6 +2625,10 @@ struct TeleopMetrics {
   std::uint64_t kinematics_validation_max_ns = 0;
   std::uint64_t tracking_warning_cycles = 0;
   std::uint64_t tracking_hard_crossings = 0;
+  std::uint64_t tracking_lagging_cycles = 0;
+  std::uint64_t tracking_lead_limited_points = 0;
+  std::uint64_t tracking_stalled_cycles = 0;
+  std::uint64_t tracking_diverging_cycles = 0;
   double maximum_ik_joint_step_rad = 0.0;
   double maximum_tracking_difference_rad = 0.0;
   double maximum_jacobian_condition = 0.0;
@@ -2126,6 +2801,7 @@ void write_metrics(const Options& o, const Samples& s, std::uint64_t accepted, s
                    const JointServoResampler& resampler,
                    const OutputMotionDiagnostics& output_diagnostics,
                    const OutputNoProgressHoldTracker& output_hold,
+                   const TrackingLeadGovernor& tracking_lead_governor,
                    std::uint64_t transition_limited_progress_points,
                    const std::array<double, 6>& final_accepted_target_rad,
                    const PlacementEvidence& placement,
@@ -2164,6 +2840,39 @@ void write_metrics(const Options& o, const Samples& s, std::uint64_t accepted, s
       << "  \"maximum_tracking_difference_rad\":" << teleop.maximum_tracking_difference_rad << ",\n"
       << "  \"tracking_warning_cycles\":" << teleop.tracking_warning_cycles << ",\n"
       << "  \"tracking_hard_crossings\":" << teleop.tracking_hard_crossings << ",\n"
+      << "  \"tracking_lagging_cycles\":" << teleop.tracking_lagging_cycles << ",\n"
+      << "  \"tracking_lead_limited_points\":"
+      << teleop.tracking_lead_limited_points << ",\n"
+      << "  \"tracking_stalled_cycles\":"
+      << tracking_lead_governor.stalled_cycle_count() << ",\n"
+      << "  \"tracking_diverging_cycles\":"
+      << teleop.tracking_diverging_cycles << ",\n"
+      << "  \"tracking_backpressure_activation_count\":"
+      << tracking_lead_governor.activation_count() << ",\n"
+      << "  \"tracking_backpressure_limited_point_count\":"
+      << tracking_lead_governor.limited_point_count() << ",\n"
+      << "  \"tracking_backpressure_stalled_cycle_count\":"
+      << tracking_lead_governor.stalled_cycle_count() << ",\n"
+      << "  \"tracking_lead_soft_limit_rad\":"
+      << o.tracking_lead_soft_limit_rad << ",\n"
+      << "  \"tracking_lead_hard_limit_rad\":"
+      << o.tracking_lead_hard_limit_rad << ",\n"
+      << "  \"tracking_lead_release_rad\":"
+      << o.tracking_lead_release_rad << ",\n"
+      << "  \"tracking_stall_progress_rad\":"
+      << o.tracking_stall_progress_rad << ",\n"
+      << "  \"tracking_stall_timeout_ns\":"
+      << o.tracking_stall_timeout_ns << ",\n"
+      << "  \"tracking_error_abort_rad\":"
+      << o.excessive_tracking_error_abort_rad << ",\n"
+      << "  \"tracking_error_consecutive_cycles\":"
+      << o.excessive_tracking_error_consecutive_cycles << ",\n"
+      << "  \"controller_health_monitor_async\":"
+      << (o.monitor_controller_health_each_cycle ? "true" : "false") << ",\n"
+      << "  \"controller_health_poll_period_ns\":"
+      << o.controller_health_poll_period_ns << ",\n"
+      << "  \"controller_health_maximum_age_ns\":"
+      << o.controller_health_max_age_ns << ",\n"
       << "  \"controller_health_samples\":" << teleop.controller_health_samples << ",\n"
       << "  \"controller_alarm_events\":" << teleop.controller_alarm_events << ",\n"
       << "  \"controller_error_code\":" << teleop.last_controller_health.controller_error_code << ",\n"
@@ -2452,6 +3161,7 @@ int run(const Options& o) {
   JointServoResampler joint_resampler(o.servo_period_ns);
   OutputMotionDiagnostics output_diagnostics(o);
   OutputNoProgressHoldTracker output_hold(o);
+  TrackingLeadGovernor tracking_lead_governor(o);
   std::vector<RecordedServoPoint> recorded_servo_points;
   if (!o.emitted_points_file.empty()) recorded_servo_points.reserve(4096);
   std::vector<CycleTelemetry> cycle_telemetry;
@@ -2459,6 +3169,9 @@ int run(const Options& o) {
     cycle_telemetry.reserve(
         static_cast<std::size_t>(
             o.duration_s * (1e9 / static_cast<double>(o.servo_period_ns))) + 16);
+  std::unique_ptr<AsyncDhOutput> dh_output;
+  std::unique_ptr<LiveCycleWriter> live_cycle_writer;
+  std::unique_ptr<AsyncControllerHealthMonitor> health_monitor;
   TeleopMetrics teleop{};
   TargetPacket latest{}; bool ever_received = false;
   std::uint64_t accepted = 0, rejected = 0, last_sequence = 0, last_dispatch = 0, last_target_dispatch = 0, consecutive_overruns = 0;
@@ -2485,6 +3198,12 @@ int run(const Options& o) {
   std::uint64_t consecutive_tracking_crossings = 0;
   std::array<double, 6> previous_absolute_tracking_difference{};
   std::array<std::uint32_t, 6> consecutive_increasing_tracking_cycles{};
+  std::array<double, 6> previous_measured{};
+  std::array<double, 6> previous_final_tracking_error{};
+  std::array<double, 6> previous_previous_final_tracking_error{};
+  std::uint64_t previous_tracking_sample_ns = 0;
+  std::uint64_t previous_tracking_error_ns = 0;
+  double previous_tracking_error_interval_s = 0.0;
   double maximum_command_delta_rad = 0.0, maximum_observed_delta_rad = 0.0;
   State state = State::Connecting; std::int32_t error_code = 0;
   const char* outcome = "completed";
@@ -2494,11 +3213,6 @@ int run(const Options& o) {
   try {
     backend->connect(); state = State::Connected;
     backend->verify(o.expected_tool_id, o.expected_user_frame_id); state = State::Armed;
-    if (o.monitor_controller_health_each_cycle) {
-      teleop.last_controller_health = backend->read_controller_health();
-      ++teleop.controller_health_samples;
-      require_healthy_controller(teleop.last_controller_health);
-    }
     backend->read(initial); observed = initial; target = initial;
     tracking_reference = command_reference = initial;
     teleop.pre_edg_measured_joint_position_rad = initial;
@@ -2552,11 +3266,28 @@ int run(const Options& o) {
       if (delta > 1e-4) throw std::runtime_error("near-zero initial command delta check failed");
     }
     if (!is_joint_zero_motion_mode(o.mode)) state = State::Holding;
+    if (o.monitor_controller_health_each_cycle) {
+      health_monitor = std::make_unique<AsyncControllerHealthMonitor>(
+          *backend, o.controller_health_poll_period_ns,
+          o.controller_health_max_age_ns);
+      const auto initial_health = health_monitor->start();
+      teleop.last_controller_health = initial_health.health;
+      if (controller_health_is_alarm(teleop.last_controller_health))
+        backend->classify_controller_fault(teleop.last_controller_health);
+      require_healthy_controller(teleop.last_controller_health);
+    }
     // Backend setup may create SDK transport/status threads.  It must finish
     // while this thread still has the inherited non-real-time affinity; only
     // the command-loop thread is then moved to the reserved CPU and promoted
     // to the bounded low realtime priority.  The permitted priority remains
     // below the observed host IRQ threads while preempting SCHED_OTHER work.
+    if (const char* path=std::getenv("JAKA_DH_TARGET_SOCKET")) {
+      if(!is_joint_teleop_mode(o.mode)) throw std::runtime_error("DH requires joint teleop mode");
+      dh_output=std::make_unique<AsyncDhOutput>(*backend,path);
+      if(!o.cycle_telemetry_file.empty())
+        live_cycle_writer=std::make_unique<LiveCycleWriter>(o);
+      std::cout << "DH_GRIPPER_READY async=1 speed=50 force=20" << std::endl;
+    }
     configure_control_cpu_affinity(o.control_cpu);
     configure_control_realtime_scheduler(o.control_realtime_priority);
     const auto placement_start_ns = now_ns();
@@ -2861,18 +3592,42 @@ int run(const Options& o) {
       }
       if (!is_joint_zero_motion_mode(o.mode) && (!ever_received || age >= o.hold_ns))
         state = State::Holding;
+      if(dh_output) {
+        dh_output->check();
+        // Holding also denotes a valid producer heartbeat retaining the last
+        // accepted endpoint. Explicit clutch pause is tracked separately.
+        dh_output->authorize(ever_received && first_external_joint_target_received &&
+            backend->edg_active() && age<o.hold_ns && !pause_requested && !stop_requested &&
+            (state==State::Running || state==State::Holding));
+      }
       const auto read_start = now_ns(); backend->read(observed); const auto read_end = now_ns();
+      std::array<double, 6> measured_velocity_rad_s{};
+      std::array<double, 6> tracking_error_velocity_rad_s{};
+      if (previous_tracking_sample_ns != 0 &&
+          cycle_start > previous_tracking_sample_ns) {
+        const double dt_s =
+            static_cast<double>(
+                cycle_start - previous_tracking_sample_ns) / 1e9;
+        for (std::size_t joint = 0; joint < 6; ++joint) {
+          measured_velocity_rad_s[joint] =
+              shortest_joint_difference(observed[joint],
+                                        previous_measured[joint]) / dt_s;
+          tracking_error_velocity_rad_s[joint] =
+              (previous_final_tracking_error[joint] -
+               previous_previous_final_tracking_error[joint]) /
+              std::max(1e-12, previous_tracking_error_interval_s);
+        }
+      }
+      std::uint64_t health_query_duration_ns=0;
       ControllerHealth cycle_health = teleop.last_controller_health;
-      if (o.monitor_controller_health_each_cycle && (samples.count % 2) == 0) {
-        cycle_health = backend->read_controller_health();
+      if (health_monitor) {
+        const auto health_sample = health_monitor->latest(cycle_start);
+        cycle_health = health_sample.health;
         teleop.last_controller_health = cycle_health;
-        ++teleop.controller_health_samples;
-        const bool alarm = cycle_health.status_sdk_return_code != ERR_SUCC ||
-            cycle_health.estop_sdk_return_code != ERR_SUCC ||
-            cycle_health.collision_sdk_return_code != ERR_SUCC ||
-            cycle_health.controller_error_code != 0 || cycle_health.collision ||
-            cycle_health.emergency_stop || !cycle_health.powered_on || !cycle_health.enabled;
-        if (alarm) ++teleop.controller_alarm_events;
+        health_query_duration_ns = health_sample.query_duration_ns;
+        if (controller_health_is_alarm(cycle_health))
+          backend->classify_controller_fault(cycle_health);
+        teleop.last_controller_health = cycle_health;
         require_healthy_controller(cycle_health);
       }
       for (std::size_t joint = 0; joint < 6; ++joint) {
@@ -2918,18 +3673,32 @@ int run(const Options& o) {
             ? previous : (schedule_realign ? cycle_start : deadline);
         const ResampledServoPoint proposed_servo_point =
             joint_resampler.evaluate(servo_evaluation_time);
-        ResampledServoPoint servo_point = proposed_servo_point;
         command_start = now_ns();
         const auto prior_emitted = output_diagnostics.previous_position();
+        const TrackingLeadGovernorUpdate tracking_lead_update =
+            tracking_lead_governor.apply(
+                proposed_servo_point, observed, prior_emitted,
+                command_start);
+        if (tracking_lead_update.stalled)
+          throw std::runtime_error(
+              "tracking backpressure no measurable progress while commanded "
+              "lead remained bounded: J" +
+              std::to_string(tracking_lead_update.stalled_joint + 1));
+        const ResampledServoPoint& candidate_servo_point =
+            tracking_lead_update.point;
+        const bool tracking_lead_limited =
+            tracking_lead_update.modified;
+        ResampledServoPoint servo_point = candidate_servo_point;
         OutputMotionSample prior_motion{};
         prior_motion.velocity = output_diagnostics.previous_velocity();
         prior_motion.acceleration = output_diagnostics.previous_acceleration();
         const OutputMotionSample proposed_motion =
             output_diagnostics.check_candidate(
-                proposed_servo_point, command_start);
+                candidate_servo_point, command_start);
         const bool transition_limited =
             o.recover_output_acceleration_transition &&
             (output_diagnostics.velocity_boundary_crossing(proposed_motion) ||
+             output_diagnostics.velocity_braking_required(proposed_motion) ||
              output_diagnostics.recoverable_acceleration_crossing(
                  proposed_motion) ||
              std::any_of(proposed_motion.jerk.begin(), proposed_motion.jerk.end(),
@@ -2945,12 +3714,15 @@ int run(const Options& o) {
         std::uint64_t recovered_hold_duration_ns = 0;
         if (transition_limited) {
           servo_point = output_diagnostics.transition_limited_point(
-              proposed_servo_point, proposed_motion);
+              candidate_servo_point, proposed_motion);
           motion_sample =
               output_diagnostics.check_final(servo_point, command_start);
           transition_progress = classify_output_transition(
-              prior_emitted, servo_point.position, ik_target);
+              prior_emitted, servo_point.position, candidate_servo_point.position);
           no_progress_hold = transition_progress.no_progress_hold;
+        } else if (tracking_lead_limited) {
+          motion_sample =
+              output_diagnostics.check_final(servo_point, command_start);
         }
         if (no_progress_hold) {
           hold_update = output_hold.hold(
@@ -2959,12 +3731,20 @@ int run(const Options& o) {
           state = State::Holding;
         } else {
           if (transition_limited) ++transition_limited_progress_points;
+          if (tracking_lead_limited)
+            ++teleop.tracking_lead_limited_points;
           if (output_hold.active()) recovered_from_output_hold = true;
         }
         target = servo_point.position;
         bool hard_crossing = false;
+        double tracking_error_max_rad = 0.0;
+        std::size_t tracking_error_max_joint = 0;
         for (std::size_t joint = 0; joint < target.size(); ++joint) {
           const double difference = std::abs(shortest_joint_difference(target[joint], observed[joint]));
+          if (difference > tracking_error_max_rad) {
+            tracking_error_max_rad = difference;
+            tracking_error_max_joint = joint;
+          }
           if (difference > teleop.maximum_tracking_difference_rad_per_joint[joint]) {
             teleop.maximum_tracking_difference_rad_per_joint[joint] = difference;
             teleop.maximum_tracking_difference_monotonic_ns_per_joint[joint] = cycle_start;
@@ -2998,11 +3778,15 @@ int run(const Options& o) {
         }
         if (consecutive_tracking_crossings >= o.excessive_tracking_error_consecutive_cycles)
           throw std::runtime_error("clearly excessive measured joint tracking error");
+        if (tracking_lead_limited) ++teleop.tracking_lagging_cycles;
         backend->command(target, o.servo_step_num);
         command_time = now_ns();
         write_duration = command_time - command_start;
         output_diagnostics.commit(servo_point, motion_sample);
-        if (transition_limited) {
+        const bool resampler_rebase_required =
+            transition_limited || tracking_lead_limited;
+        if (resampler_rebase_required) {
+          servo_point.endpoint = false;
           joint_resampler.commit_transition_limited(servo_point);
         } else {
           joint_resampler.commit(servo_point, command_time);
@@ -3035,9 +3819,11 @@ int run(const Options& o) {
               ? "output_no_progress_hold"
               : (recovered_from_output_hold
                     ? "recovered_from_output_no_progress_hold"
-                    : (transition_limited
-                          ? "transition_limited_output"
-                          : "normal_output"));
+                    : (tracking_lead_limited
+                          ? "tracking_backpressure_output"
+                          : (transition_limited
+                                ? "transition_limited_output"
+                                : "normal_output")));
           row.emitted = target;
           row.destination = ik_target;
           row.measured = observed;
@@ -3050,6 +3836,11 @@ int run(const Options& o) {
                 proposed_servo_point.position[joint] - target[joint];
           for (std::size_t joint = 0; joint < target.size(); ++joint)
             row.tracking[joint] = shortest_joint_difference(target[joint], observed[joint]);
+          double previous_error_max_rad = 0.0;
+          for (std::size_t joint = 0; joint < 6; ++joint)
+            previous_error_max_rad = std::max(
+                previous_error_max_rad,
+                std::abs(previous_final_tracking_error[joint]));
           row.point = servo_point;
           row.motion = motion_sample;
           row.health = cycle_health;
@@ -3067,6 +3858,31 @@ int run(const Options& o) {
           row.transition_limited = transition_limited;
           row.no_progress_hold = no_progress_hold;
           row.hold_degraded = hold_update.degraded;
+          row.tracking_lead_limited = tracking_lead_limited;
+          row.tracking_backpressure_active =
+              tracking_lead_update.active;
+          row.raw_tracking_lead_rad =
+              tracking_lead_update.raw_lead_rad;
+          row.guarded_tracking_lead_rad =
+              tracking_lead_update.guarded_lead_rad;
+          row.measured_velocity_rad_s = measured_velocity_rad_s;
+          row.tracking_error_velocity_rad_s =
+              tracking_error_velocity_rad_s;
+          row.tracking_error_max_rad = tracking_error_max_rad;
+          row.tracking_error_max_joint = tracking_error_max_joint;
+          row.tracking_error_decreasing =
+              previous_tracking_sample_ns != 0 &&
+              tracking_error_max_rad + 1e-9 < previous_error_max_rad;
+          for (std::size_t joint = 0; joint < 6; ++joint)
+            row.consecutive_tracking_adverse_cycles = std::max(
+                row.consecutive_tracking_adverse_cycles,
+                consecutive_increasing_tracking_cycles[joint]);
+          row.tracking_state = tracking_lead_limited
+              ? "lagging"
+              : (tracking_error_max_rad >=
+                         o.tracking_lead_release_rad
+                     ? "diverging"
+                     : "normal");
           row.command_start_ns = command_start;
           row.command_end_ns = command_time;
           row.command_duration_ns = write_duration;
@@ -3086,6 +3902,19 @@ int run(const Options& o) {
         }
         if (!o.emitted_points_file.empty())
           recorded_servo_points.push_back(RecordedServoPoint{servo_point, motion_sample});
+        if (previous_tracking_error_ns != 0 &&
+            cycle_start > previous_tracking_error_ns)
+          previous_tracking_error_interval_s =
+              static_cast<double>(
+                  cycle_start - previous_tracking_error_ns) / 1e9;
+        previous_previous_final_tracking_error =
+            previous_final_tracking_error;
+        for (std::size_t joint = 0; joint < 6; ++joint)
+          previous_final_tracking_error[joint] =
+              shortest_joint_difference(target[joint], observed[joint]);
+        previous_tracking_error_ns = cycle_start;
+        previous_measured = observed;
+        previous_tracking_sample_ns = cycle_start;
       } else if (o.mode != Mode::StateRead && !is_stream_mode(o.mode)) {
         target = initial;
         if (o.mode == Mode::MinimalMotion) {
@@ -3120,8 +3949,17 @@ int run(const Options& o) {
       if (!cycle_telemetry.empty()) {
         auto& row = cycle_telemetry.back();
         row.cycle_end_ns = cycle_end;
+        row.measured_at_ns=read_end;
+        row.health_query_duration_ns=health_query_duration_ns;
+        if(dh_output) {
+          const auto dh=dh_output->snapshot();
+          row.feedback=dh.feedback;
+          row.dh_position=dh.position; row.dh_result=dh.result;
+          row.dh_start_ns=dh.start; row.dh_end_ns=dh.end;
+        }
         row.completion_lateness_ns =
             cycle_end > deadline ? cycle_end - deadline : 0;
+        if(live_cycle_writer) live_cycle_writer->push(row);
       }
       samples.periods[i] = start_period; samples.wakes[i] = wake_lateness;
       if (!timing_rearmed_after_edg) previous = cycle_start;
@@ -3239,12 +4077,31 @@ int run(const Options& o) {
   // Realtime priority is scoped strictly to the configured ServoJ command loop. Cleanup
   // and JSON serialization return to the inherited normal scheduling class.
   restore_control_scheduler();
+  if (health_monitor) {
+    health_monitor->stop();
+    teleop.controller_health_samples =
+        health_monitor->completed_sample_count();
+    teleop.controller_alarm_events =
+        health_monitor->alarm_event_count();
+  }
   // Make terminal state visible to the non-blocking producer before SDK
   // cleanup and non-critical telemetry serialization.  This prevents a bound
   // but undrained datagram endpoint from turning the authoritative native
   // fault into a prolonged secondary transport symptom.
   target_socket.shutdown();
   output_hold.finalize(now_ns());
+  if(dh_output) {
+    dh_output->stop();
+    if(dh_output->failed() && error_code==0) {
+      error_code=1; outcome="fault: DH asynchronous write failed";
+    }
+  }
+  if(live_cycle_writer) {
+    live_cycle_writer->stop();
+    if(live_cycle_writer->failed() && error_code==0) {
+      error_code=1; outcome="fault: live cycle telemetry writer failed";
+    }
+  }
   backend->cleanup();
   const int cleanup_error_code = backend->cleanup_error_code();
   if (cleanup_error_code != 0 && error_code == 0) {
@@ -3271,7 +4128,8 @@ int run(const Options& o) {
                 cpu_seconds(usage_end) - cpu_seconds(usage_start), maximum_command_delta_rad,
                 maximum_observed_delta_rad, error_code, cleanup_error_code, outcome, teleop, tracker,
                 initial, joint_resampler, output_diagnostics,
-                output_hold, transition_limited_progress_points, ik_target,
+                output_hold, tracking_lead_governor,
+                transition_limited_progress_points, ik_target,
                 placement, system_observer);
   write_emitted_points(o, recorded_servo_points);
   write_cycle_telemetry(o, cycle_telemetry);

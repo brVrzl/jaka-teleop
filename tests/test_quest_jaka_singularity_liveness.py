@@ -120,6 +120,19 @@ def test_directional_slowdown_allows_away_and_tangent_but_backtracks_toward() ->
     assert tangent.metrics.singularity_state == "SLOWDOWN"
 
 
+def test_small_toward_step_in_slowdown_cannot_drift_as_tangent() -> None:
+    result = _evaluate_j5(
+        SharedJakaTargetGenerator(_singularity_config()),
+        -10.0,
+        -9.998,
+    )
+
+    assert not result.accepted
+    assert result.reason is FeasibilityReason.SINGULARITY_SLOWDOWN
+    assert result.metrics.singularity_direction == "TOWARD"
+    assert result.metrics.singularity_state == "SLOWDOWN"
+
+
 def test_true_hard_boundary_rejects_deeper_motion_but_permits_retreat() -> None:
     generator = SharedJakaTargetGenerator(_singularity_config())
     hard = _evaluate_j5(generator, -10.0, -7.5)
@@ -214,3 +227,23 @@ def test_simulation_and_plant_free_generator_match_directional_policy() -> None:
     assert left.reason is right.reason
     assert left.joint_target_rad == right.joint_target_rad
     assert left.metrics == right.metrics
+
+def test_rejected_ik_candidate_does_not_replace_authoritative_state() -> None:
+    generator = SharedJakaTargetGenerator(_singularity_config())
+    start = PHYSICAL_Q.copy()
+    start[4] = math.radians(-10.0)
+    destination = start.copy()
+    destination[4] = math.radians(-7.5)
+
+    generator.synchronize_authoritative_arm_joints(start.tolist())
+    target = _pose_at(generator, destination)
+    generator.ik.set_arm_joints_rad(start.tolist())
+
+    result = generator.evaluate(target, dt_s=1.0 / 60.0)
+
+    assert not result.accepted
+    assert result.reason is FeasibilityReason.NEAR_SINGULARITY
+    np.testing.assert_allclose(generator.ik.arm_joints_rad, start, atol=1e-10)
+
+    generator.capture_reference()
+    np.testing.assert_allclose(generator.last_safe_joint_target, start, atol=1e-10)

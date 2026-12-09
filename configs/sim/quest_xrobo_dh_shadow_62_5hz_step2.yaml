@@ -1,0 +1,35 @@
+# XRobo controller teleoperation with the repository's dimensioned DH proxy.
+# This changes only the Shadow simulation geometry; it does not claim that the
+# proxy is a calibrated physical collision model or authorize robot motion.
+base_config: configs/sim/quest_xrobo_shadow.yaml
+schema_version: quest_xrobo_dh_shadow.v1
+hand_retargeting:
+  enabled: false
+hardware_adapter:
+  transport_mode: jaka_62_5hz_step2
+  transport_modes:
+    jaka_125hz_step1:
+      jaka_transport_hz: 125.0
+      servo_step_num: 1
+    jaka_62_5hz_step2:
+      jaka_transport_hz: 62.5
+      servo_step_num: 2
+    jaka_41_667hz_step3:
+      jaka_transport_hz: 41.666666666666664
+      servo_step_num: 3
+simulation:
+  end_effector_component: assets/dh_pge_50_26_proxy.xml
+  tcp_body_name: jaka_dh_tcp
+provisional_calibration:
+  rotation_operator_to_robot_basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+parallel_gripper:
+  actuators: [dh_left_position, dh_right_position]
+  open_position: [0.0, 0.0]
+  closed_position: [-0.013, -0.013]
+  maximum_rate: 1.0
+viewer_camera:
+  show_target_markers: false
+  lookat: [0.02, 0.24, 0.25]
+  distance: 1.0
+  azimuth: -130
+  elevation: -25

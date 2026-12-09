@@ -1,5 +1,14 @@
 # Embodied Lab
 
+## DH 平行夹爪工程
+
+新增 JAKA Mini 2＋DH PGE-50-26 的 Quest／XRobo 遥操作、双相机示范采集、state7／action7、ACT 训练与模型执行入口。沿用本仓库的 `src/`、`native/`、`configs/`、`tools/` 与 `tests/` 结构。
+
+- [DH 项目说明与操作入口](docs/DH_PROJECT.md)
+- [DH 环境、构建与部署](docs/DH_REPRODUCTION.md)
+- [DH 源码调用关系](docs/DH_SOURCE_MAP.md)
+- [DH 数据契约](docs/DH_DATASET.md)
+
 ## English
 
 Embodied Lab is an offline-first research stack for a JAKA Mini2 arm and

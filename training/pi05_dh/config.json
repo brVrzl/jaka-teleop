@@ -1,0 +1,22 @@
+{
+  "source_dataset": "../../data/dh7_clean58",
+  "task_prompt": "Pick up the potato and place it in the box.",
+  "state_dim": 7,
+  "action_dim": 7,
+  "model_action_dim": 32,
+  "action_horizon": 16,
+  "train_repo_id": "local/pi05_dh_clean58_train",
+  "validation_repo_id": "local/pi05_dh_clean58_validation",
+  "base_checkpoint": "pi05_base",
+  "openpi_commit": "15a9616a00943ada6c20a0f158e3adb39df2ccac",
+  "image": "jaka-openpi:thor-cuda13",
+  "paligemma_variant": "gemma_2b_lora",
+  "action_expert_variant": "gemma_300m_lora",
+  "steps": 20000,
+  "batch_size": 4,
+  "learning_rate": 1e-05,
+  "warmup_steps": 100,
+  "save_interval": 1000,
+  "keep_period": 10000,
+  "seed": 20261208
+}

@@ -1,0 +1,36 @@
+{
+  "status": "ready",
+  "episodes": 58,
+  "train_episodes": 48,
+  "validation_episodes": 10,
+  "previous_excellent_or_qualified": 38,
+  "new_operator_success": 20,
+  "total_samples": 44223,
+  "train_samples": 36856,
+  "validation_samples": 7367,
+  "duration_minutes": 24.56833333333333,
+  "batch_counts": {
+    "previous_54": 22,
+    "added_batch_20261203": 16,
+    "followup12_20261203": 12,
+    "followup8_20261203": 8
+  },
+  "training_visual_grade_counts": {
+    "qualified": 17,
+    "excellent": 23,
+    "unreviewed": 8
+  },
+  "validation_visual_grade_counts": {
+    "qualified": 2,
+    "excellent": 4,
+    "unreviewed": 4
+  },
+  "all_alignment_pass": true,
+  "all_numpy_loader_smoke_pass": true,
+  "validation_overlap_with_previous_training": 0,
+  "train_only_normalization": true,
+  "raw_files_modified": false,
+  "training_started": false,
+  "dataset_root": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0",
+  "latest8_reviewed_excellent": 8
+}

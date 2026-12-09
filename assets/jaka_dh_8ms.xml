@@ -1,0 +1,80 @@
+<mujoco model="jaka_dh_proxy_8ms">
+  <compiler angle="radian" />
+  <option timestep="0.002" gravity="0 0 -9.81" />
+  <asset>
+    <mesh name="jaka_Link0" file="meshes/jaka_minicobo_meshes/Link0.STL" />
+    <mesh name="jaka_Link1" file="meshes/jaka_minicobo_meshes/Link1.STL" />
+    <mesh name="jaka_Link2" file="meshes/jaka_minicobo_meshes/Link2.STL" />
+    <mesh name="jaka_Link3" file="meshes/jaka_minicobo_meshes/Link3.STL" />
+    <mesh name="jaka_Link4" file="meshes/jaka_minicobo_meshes/Link4.STL" />
+    <mesh name="jaka_Link5" file="meshes/jaka_minicobo_meshes/Link5.STL" />
+    <mesh name="jaka_Link6" file="meshes/jaka_minicobo_meshes/Link6.STL" />
+    </asset>
+  <worldbody>
+    <light pos="0 0 1.5" />
+    <geom name="floor" type="plane" size="2 2 0.1" rgba="0.95 0.95 0.95 1" pos="0 0 -0.04" />
+    <body name="jaka_Link_0" pos="0 0 0" quat="1 0 0 0">
+      <inertial pos="-0.00016987246 -2.36448828e-08 0.0132846923" mass="0.76174" fullinertia="0.000673719314 0.000666781851 0.00123663317 -1.30755705e-08 -1.32624078e-06 -1.80735802e-11" />
+      <geom name="jaka_Link_0_geom_0" type="mesh" mesh="jaka_Link0" pos="0 0 0" quat="1 0 0 0" rgba="0.95 0.95 0.95 1" />
+      <body name="jaka_Link_1" pos="0 0 0.187" quat="1 0 0 0">
+        <joint name="jaka_joint_1" type="hinge" axis="0 0 1" damping="1.0" armature="0.01" range="-6.28 6.28" />
+        <inertial pos="-1.99985037e-06 0.0134079972 -0.0616313939" mass="3.1571" fullinertia="0.012837547 0.0126762 0.00390574573 2.28361925e-07 5.81760636e-08 -0.00161037595" />
+        <geom name="jaka_Link_1_geom_0" type="mesh" mesh="jaka_Link1" pos="0 0 0" quat="1 0 0 0" rgba="0.95 0.95 0.95 1" />
+        <body name="jaka_Link_2" pos="0 -0.006 0" quat="0.499998163 0.5 -0.5 0.500001837">
+          <joint name="jaka_joint_2" type="hinge" axis="0 0 1" damping="1.0" armature="0.01" range="-2.09 2.09" />
+          <inertial pos="0.090613 -1.3771e-06 0.0043964" mass="1.0141" fullinertia="0.0019174 0.0073149 0.0064681 6.2208e-07 0.0022687 -3.3214e-07" />
+          <geom name="jaka_Link_2_geom_0" type="mesh" mesh="jaka_Link2" pos="0 0 0" quat="1 0 0 0" rgba="0.95 0.95 0.95 1" />
+          <body name="jaka_Link_3" pos="0.21 0 0" quat="0.707105483 0 0 -0.70710808">
+            <joint name="jaka_joint_3" type="hinge" axis="0 0 1" damping="1.0" armature="0.01" range="-2.27 2.27" />
+            <inertial pos="-2.836e-07 0.042086 0.012428" mass="2.018" fullinertia="0.0055107 0.0017496 0.0052708 2.2287e-08 -3.4784e-08 0.0005528" />
+            <geom name="jaka_Link_3_geom_0" type="mesh" mesh="jaka_Link3" pos="0 0 0" quat="1 0 0 0" rgba="0.95 0.95 0.95 1" />
+            <body name="jaka_Link_4" pos="0 0.2105 0" quat="0.707105483 -0.70710808 0 0">
+              <joint name="jaka_joint_4" type="hinge" axis="0 0 1" damping="1.0" armature="0.01" range="-6.28 6.28" />
+              <inertial pos="-5.23366787e-06 0.0259459119 -0.0349284127" mass="0.41234" fullinertia="0.000648308079 0.000622438484 0.000313549567 2.01279577e-08 -2.91846428e-08 -0.000147788635" />
+              <geom name="jaka_Link_4_geom_0" type="mesh" mesh="jaka_Link4" pos="0 0 0" quat="1 0 0 0" rgba="0.95 0.95 0.95 1" />
+              <body name="jaka_Link_5" pos="0 0 0" quat="0.707105483 0.70710808 0 0">
+                <joint name="jaka_joint_5" type="hinge" axis="0 0 1" damping="1.0" armature="0.01" range="-2.09 2.09" />
+                <inertial pos="8.7254e-06 0.044553 0.010268" mass="1.6793" fullinertia="0.0040718 0.0013014 0.0039042 4.0506e-07 1.0998e-07 0.00040116" />
+                <geom name="jaka_Link_5_geom_0" type="mesh" mesh="jaka_Link5" pos="0 0 0" quat="1 0 0 0" rgba="0.95 0.95 0.95 1" />
+                <body name="jaka_Link_6" pos="0 0.1593 0" quat="0.707105483 -0.70710808 0 0">
+                  <joint name="jaka_joint_6" type="hinge" axis="0 0 1" damping="1.0" armature="0.01" range="-6.28 6.28" />
+                  <inertial pos="-2.33954681e-05 3.42676857e-05 -0.0202928698" mass="0.311970001" fullinertia="0.000143778194 0.000142682703 0.000221812602 -8.50913479e-07 -2.37501746e-07 -3.26920853e-08" />
+                  <geom name="jaka_Link_6_geom_0" type="mesh" mesh="jaka_Link6" pos="0 0 0" quat="1 0 0 0" rgba="0.95 0.95 0.95 1" />
+                  <body name="jaka_dummy_tcp" pos="0 0 0" quat="1 0 0 0">
+                  </body>
+                  <body name="jaka_dh_base" pos="0 0 0.009">
+      <geom name="jaka_dh_housing" type="box" size="0.0275 0.0145 0.0385" pos="0 0 0.0385" mass="0.36" rgba="0.15 0.18 0.22 1" />
+      <body name="jaka_dh_tcp" pos="0 0 0.097" />
+      <body name="jaka_dh_left_finger" pos="0.0161 0 0.087">
+        <joint name="dh_left_slide" type="slide" axis="1 0 0" range="-0.013 0" damping="8" />
+        <geom name="jaka_dh_left_pad" type="box" size="0.003 0.010 0.010" mass="0.02" rgba="0.7 0.72 0.76 1" />
+      </body>
+      <body name="jaka_dh_right_finger" pos="-0.0161 0 0.087">
+        <joint name="dh_right_slide" type="slide" axis="-1 0 0" range="-0.013 0" damping="8" />
+        <geom name="jaka_dh_right_pad" type="box" size="0.003 0.010 0.010" mass="0.02" rgba="0.7 0.72 0.76 1" />
+      </body>
+    </body>
+  </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="jaka_Link_0" body2="jaka_Link_1" />
+    </contact>
+  <equality>
+    <joint joint1="dh_left_slide" joint2="dh_right_slide" polycoef="0 1 0 0 0" solref="0.004 1" /></equality>
+  <actuator>
+    <position name="jaka_joint_1_act" joint="jaka_joint_1" kp="40" />
+    <position name="jaka_joint_2_act" joint="jaka_joint_2" kp="40" />
+    <position name="jaka_joint_3_act" joint="jaka_joint_3" kp="40" />
+    <position name="jaka_joint_4_act" joint="jaka_joint_4" kp="40" />
+    <position name="jaka_joint_5_act" joint="jaka_joint_5" kp="40" />
+    <position name="jaka_joint_6_act" joint="jaka_joint_6" kp="40" />
+    <position name="dh_left_position" joint="dh_left_slide" kp="5000" kv="20" ctrllimited="true" ctrlrange="-0.013 0" />
+    <position name="dh_right_position" joint="dh_right_slide" kp="5000" kv="20" ctrllimited="true" ctrlrange="-0.013 0" />
+  </actuator>
+</mujoco>

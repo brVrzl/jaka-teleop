@@ -389,6 +389,11 @@ def _validate_raw_episode(
     errors: list[str] = []
     warnings: list[str] = []
     metadata = _json_object(episode_dir / "episode.json", "episode.json", errors)
+    profile = metadata.get("dataset_profile", "jaka_rh56_12d_v1")
+    if profile not in {"jaka_rh56_12d_v1", "jaka_dh_7d_v1", "jaka_dh_armstate6_action7_v1"}:
+        errors.append("unsupported dataset_profile")
+    action_width = 12 if profile == "jaka_rh56_12d_v1" else 7
+    state_width = 6 if profile == "jaka_dh_armstate6_action7_v1" else action_width
     if metadata.get("format_version") != RAW_EPISODE_FORMAT_VERSION:
         errors.append(
             "episode.json.format_version must be 'raw_episode_v1'"
@@ -475,15 +480,63 @@ def _validate_raw_episode(
                     )
                 state_type = table.column("observation.state").type if "observation.state" in table.column_names else None
                 action_type = table.column("action").type if "action" in table.column_names else None
-                if getattr(state_type, "list_size", None) != 12:
-                    errors.append("frames.parquet observation.state must be a fixed list of 12")
-                if getattr(action_type, "list_size", None) != 12:
-                    errors.append("frames.parquet action must be a fixed list of 12")
+                if getattr(state_type, "list_size", None) != state_width:
+                    errors.append(f"frames.parquet observation.state must be a fixed list of {state_width}")
+                if getattr(action_type, "list_size", None) != action_width:
+                    errors.append(f"frames.parquet action must be a fixed list of {action_width}")
                 if set(expected_columns).issubset(table.column_names):
                     frame_indices = table.column("frame_index").to_pylist()
                     timestamps = table.column("timestamp_ns").to_pylist()
                     states = table.column("observation.state").to_pylist()
                     actions = table.column("action").to_pylist()
+                    if profile == "jaka_dh_7d_v1":
+                        feedback_path = episode_dir / "audit" / "dh_feedback.jsonl"
+                        try:
+                            feedback = [json.loads(line) for line in feedback_path.read_text().splitlines()]
+                        except (OSError, ValueError):
+                            feedback = []
+                        if len(feedback) != row_count:
+                            errors.append("DH feedback provenance rows do not match samples")
+                        else:
+                            for index, record in enumerate(feedback):
+                                cached = record.get("source") == "controller_cache"
+                                stamp = record.get("query_end_ns") if cached else record.get("measurement_ns")
+                                if not cached:
+                                    errors.append(
+                                        f"DH feedback provenance must use controller_cache at row {index}"
+                                    )
+                                else:
+                                    from .dh_state import measured_state7
+                                    try:
+                                        checked_state = measured_state7({
+                                            "arm_measured_rad": states[index][:6],
+                                            "timestamp_ns": timestamps[index],
+                                            "dh_cache_query_valid": True,
+                                            "dh_cached_feedback": record,
+                                        })
+                                        if not math.isclose(checked_state[-1], states[index][-1], abs_tol=1e-7):
+                                            raise ValueError("cached position does not match state")
+                                        if (metadata.get("dh_state_source") != "controller_cache"
+                                                or metadata.get("dh_device_freshness_verified") is not False
+                                                or metadata.get("dh_state_timestamp_semantics")
+                                                != "controller_query_completion_not_device_sample"
+                                                or record.get("freshness_verified") is not False
+                                                or record.get("device_sample_ns") is not None):
+                                            raise ValueError("cache feedback provenance must disclose unknown device freshness")
+                                    except (ValueError, TypeError, KeyError):
+                                        errors.append(f"DH controller cache provenance invalid at row {index}")
+                                timestamp = timestamps[index]
+                                if (record.get("frame_index") != index
+                                        or record.get("timestamp_ns") != timestamp
+                                        or record.get("source") != "controller_cache"
+                                        or record.get("clock") != "host_monotonic_ns"
+                                        or type(stamp) is not int or type(timestamp) is not int
+                                        or not 0 <= timestamp - stamp <= 100_000_000
+                                        or not isinstance(record.get("position_normalized"), (int, float))
+                                        or not isinstance(record.get("target_normalized"), (int, float))
+                                        or not math.isclose(record["position_normalized"], states[index][-1], abs_tol=1e-7)
+                                        or not math.isclose(record["target_normalized"], actions[index][-1], abs_tol=1e-7)):
+                                    errors.append(f"DH feedback provenance invalid at row {index}")
                     period_ns = round(1_000_000_000 / fps) if fps else 0
                     for index, (frame_index, timestamp, state, action) in enumerate(
                         zip(frame_indices, timestamps, states, actions, strict=True)
@@ -504,7 +557,7 @@ def _validate_raw_episode(
                         if isinstance(timestamp, int):
                             previous_timestamp = timestamp
                         for name, values in (("observation.state", state), ("action", action)):
-                            finite = _finite_vector(values, length=12, label=f"{label}.{name}", errors=errors)
+                            finite = _finite_vector(values, length=state_width if name == "observation.state" else action_width, label=f"{label}.{name}", errors=errors)
                             if finite is None:
                                 continue
                             for joint, (value, (lower, upper)) in enumerate(

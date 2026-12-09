@@ -35,13 +35,14 @@ from quest_jaka_sim import (
 )
 from quest_jaka_sim.live_controller import LiveQuestControllerRouter
 from quest_jaka_sim.live_input import QuestDatagramReceiverWorker
+from teleoperation.contracts import ControllerState
 from teleoperation.jaka.quest_adapter import JakaAcceptedJointTargetAdapter
 from teleoperation.runtime.arm_only import ArmOnlyRuntime, NativeWorkerProcess
-from teleoperation.wire import LatestTargetPublisher, StatusFlags, WorkerStatusReceiver
+from teleoperation.wire import LatestTargetPublisher, StatusFlags, WorkerStatusPacket, WorkerStatusReceiver
 from teleoperation.output_feasibility import (
     NATIVE_DEFENSIVE_OUTPUT_JERK_LIMIT_RAD_S3,
 )
-from embodiment_core.config import load_yaml
+from embodiment_core.config import load_yaml, validate_runtime_config
 from episode_dataset.collector import CaptureState
 from episode_dataset.episode import (
     ControlSample,
@@ -438,6 +439,20 @@ def _apply_runtime_config(args: argparse.Namespace) -> None:
         if not isinstance(candidate, dict):
             raise SystemExit("runtime config must contain a mapping at root.runtime")
         runtime = candidate
+    args.quest_input_mode = runtime.get("quest_input_mode", "hts-ctrl-v1")
+    if args.quest_input_mode not in {"hts-ctrl-v1", "right-touch-v1"}:
+        raise SystemExit("unknown runtime.quest_input_mode")
+    if args.quest_input_mode == "right-touch-v1":
+        errors = validate_runtime_config(document)
+        if errors:
+            raise SystemExit("invalid runtime config before hardware I/O: " + "; ".join(errors))
+        raise SystemExit(
+            "right Touch physical output is not commissioned: the installed DH tool "
+            "identity, TCP, payload, installation, kinematics and collision geometry "
+            "must be verified and implemented; the RH56 model and 12-D collector "
+            "cannot be used. Use the input-only gate or MuJoCo --input-mode "
+            "right-touch-v1 for independent input validation."
+        )
     profile = document.get("collection_profile", runtime.get("collection_profile", "production"))
     if profile not in {"production", "diagnostic"}:
         raise SystemExit("collection_profile must be production or diagnostic")
@@ -497,6 +512,8 @@ def _apply_runtime_config(args: argparse.Namespace) -> None:
         ("port", "port"),
         ("duration_sec", duration_key),
         ("allowed_sender", "allowed_sender"),
+        ("native_control_cpu", "native_control_cpu"),
+        ("native_control_realtime_priority", "native_control_realtime_priority"),
     ):
         value = resolve(name, key)
         if value is not None:
@@ -620,6 +637,26 @@ def _wait_status(runtime: ArmOnlyRuntime, native: NativeWorkerProcess, timeout_s
             raise RuntimeError("JAKA worker exited before reporting connected state")
         time.sleep(0.005)
     raise RuntimeError("JAKA worker did not report startup reference ready state")
+
+
+def _automatic_reanchor_safe(
+    status: WorkerStatusPacket | None, now_ns: int, stale_after_ns: int
+) -> bool:
+    """Use native measured-state freshness and stopped readiness, never SDK polling."""
+    if status is None:
+        return False
+    required = StatusFlags.CONNECTED | StatusFlags.EDG_ACTIVE | StatusFlags.STOPPED_READY
+    flags = StatusFlags(status.flags)
+    return bool(
+        status.state == tuple(ControllerState).index(ControllerState.HOLDING)
+        and flags & required == required
+        and not flags & (StatusFlags.CONTROLLED_BRAKING | StatusFlags.OUTPUT_ACCELERATION_HOLD)
+        and status.error_code == 0
+        and 0 < status.observation_monotonic_ns <= now_ns
+        and now_ns - status.observation_monotonic_ns <= stale_after_ns
+        and 0 < status.worker_monotonic_ns <= now_ns
+        and now_ns - status.worker_monotonic_ns <= stale_after_ns
+    )
 
 
 def _control_output_failed(*, reason: str, output_applied: bool) -> bool:
@@ -1307,6 +1344,9 @@ def main() -> int:
                         session_started_ns = time.perf_counter_ns()
                         tick = session.control_tick(
                             now_ns,
+                            automatic_reanchor_safe=_automatic_reanchor_safe(
+                                status, now_ns, session.arm_clutch.stale_after_ns
+                            ),
                             fresh_measured_joint_position_rad=(
                                 None
                                 if status is None
@@ -1525,6 +1565,16 @@ def main() -> int:
                                         strict=True,
                                     )
                                 ],
+                                accepted_joint_target_rad=(
+                                    None
+                                    if tick.accepted_target is None
+                                    else list(tick.accepted_target.joint_position_rad)
+                                ),
+                                accepted_target_available_ns=(
+                                    None
+                                    if tick.accepted_target is None
+                                    else time.monotonic_ns()
+                                ),
                                 command_timestamp_ns=None if status is None else status.command_monotonic_ns,
                                 native_output_acceleration_hold=(
                                     False

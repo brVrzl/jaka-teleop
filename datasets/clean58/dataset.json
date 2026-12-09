@@ -1,0 +1,2465 @@
+{
+  "schema": "jaka_dh.training_dataset.v2",
+  "created_client_date": "2026-12-03",
+  "state_dim": 7,
+  "action_dim": 7,
+  "fps": 30,
+  "camera_order": [
+    "workspace",
+    "wrist"
+  ],
+  "episodes": [
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261127_103620_2946791/episodes/episode_000001",
+      "visual_review": "uncertain",
+      "visual_note": "",
+      "trim_prefix_samples": 3,
+      "expected_rows": 869,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261127_103620_2946791_20261127_103719_t780ul88/episode_000001/episode-1a9f1e6d-e3d6-4927-be5c-7952adcae256",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261127_103620_2946791__episode_000001.hdf5",
+      "rows": 869,
+      "check": {
+        "rows": 869,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            869,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            869,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261127_103620_2946791__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261127_103620_2946791_20261127_103719_t780ul88/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261127_110420_2972955/episodes/episode_000001",
+      "visual_review": "uncertain",
+      "visual_note": "",
+      "trim_prefix_samples": 60,
+      "expected_rows": 514,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261127_110420_2972955_20261127_110447_swr2bph1/episode_000001/episode-40e780c9-ed19-4b63-8ab5-242b315a497f",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261127_110420_2972955__episode_000001.hdf5",
+      "rows": 514,
+      "check": {
+        "rows": 514,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            514,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            514,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261127_110420_2972955__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261127_110420_2972955_20261127_110447_swr2bph1/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261127_110952_2980276/episodes/episode_000001",
+      "visual_review": "pass",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 610,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261127_110952_2980276_20261127_111027_rw3_wsxl/episode_000001/episode-7bdfb90f-8d0e-43cc-9612-6f455ae6d098",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261127_110952_2980276__episode_000001.hdf5",
+      "rows": 610,
+      "check": {
+        "rows": 610,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            610,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            610,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261127_110952_2980276__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261127_110952_2980276_20261127_111027_rw3_wsxl/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261127_175004_3277830/episodes/episode_000001",
+      "visual_review": "pass",
+      "visual_note": "",
+      "trim_prefix_samples": 1,
+      "expected_rows": 525,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261127_175004_3277830_20261127_175037_zwqq1sdh/episode_000001/episode-39fa3551-f024-4e05-88c5-a14854190be5",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261127_175004_3277830__episode_000001.hdf5",
+      "rows": 525,
+      "check": {
+        "rows": 525,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            525,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            525,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261127_175004_3277830__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261127_175004_3277830_20261127_175037_zwqq1sdh/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261127_181311_3305971/episodes/episode_000001",
+      "visual_review": "uncertain",
+      "visual_note": "",
+      "trim_prefix_samples": 26,
+      "expected_rows": 582,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261127_181311_3305971_20261127_181344_50j7vcrg/episode_000001/episode-4a36bcf4-47ff-46e2-96fa-321b70bd4594",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261127_181311_3305971__episode_000001.hdf5",
+      "rows": 582,
+      "check": {
+        "rows": 582,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            582,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            582,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261127_181311_3305971__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261127_181311_3305971_20261127_181344_50j7vcrg/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261127_202649_37800/episodes/episode_000001",
+      "visual_review": "pass",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 817,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261127_202649_37800_20261127_202753_xds_kx83/episode_000001/episode-d76e92c7-cf9e-4a91-bb5a-70ceaaabb57b",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261127_202649_37800__episode_000001.hdf5",
+      "rows": 817,
+      "check": {
+        "rows": 817,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            817,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            817,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261127_202649_37800__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261127_202649_37800_20261127_202753_xds_kx83/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261127_203319_42609/episodes/episode_000001",
+      "visual_review": "pass",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 927,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261127_203319_42609_20261127_203411_3len6eng/episode_000001/episode-ccd13e01-77cd-44b4-953e-9c62b29994f3",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261127_203319_42609__episode_000001.hdf5",
+      "rows": 927,
+      "check": {
+        "rows": 927,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            927,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            927,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261127_203319_42609__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261127_203319_42609_20261127_203411_3len6eng/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261127_223147_97111/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 838,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261127_223147_97111_20261127_223242_x_asn4pa/episode_000001/episode-48634d45-decd-44c7-88b1-e65851a302ba",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261127_223147_97111__episode_000001.hdf5",
+      "rows": 838,
+      "check": {
+        "rows": 838,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            838,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            838,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261127_223147_97111__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261127_223147_97111_20261127_223242_x_asn4pa/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261127_224417_105526/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 1029,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261127_224417_105526_20261127_224512_yc8rltwt/episode_000001/episode-87339eaf-d449-4edc-8dc8-34d1a08233b0",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261127_224417_105526__episode_000001.hdf5",
+      "rows": 1029,
+      "check": {
+        "rows": 1029,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            1029,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            1029,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261127_224417_105526__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261127_224417_105526_20261127_224512_yc8rltwt/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261127_224849_108767/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 873,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261127_224849_108767_20261127_224952_jqqid72i/episode_000001/episode-7b00f768-1d2e-4cbc-86bd-2fc093f4360c",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261127_224849_108767__episode_000001.hdf5",
+      "rows": 873,
+      "check": {
+        "rows": 873,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            873,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            873,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261127_224849_108767__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261127_224849_108767_20261127_224952_jqqid72i/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_014555_202554/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 587,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_014555_202554_20261128_014652_2hsm4n2_/episode_000001/episode-88d7ba11-442d-4f2c-9670-09f6b03973f2",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_014555_202554__episode_000001.hdf5",
+      "rows": 587,
+      "check": {
+        "rows": 587,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            587,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            587,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_014555_202554__episode_000001.hdf5",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_014555_202554_20261128_014652_2hsm4n2_/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_014736_204002/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 556,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_014736_204002_20261128_014825_eniwjgwb/episode_000001/episode-4d55b63c-cefb-423b-aed9-98bb8ecef69f",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_014736_204002__episode_000001.hdf5",
+      "rows": 556,
+      "check": {
+        "rows": 556,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            556,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            556,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_014736_204002__episode_000001.hdf5",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_014736_204002_20261128_014825_eniwjgwb/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_015428_208679/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 795,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_015428_208679_20261128_015514_fyh3u323/episode_000001/episode-17b0e395-82f3-4136-90d7-568719b7fa93",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_015428_208679__episode_000001.hdf5",
+      "rows": 795,
+      "check": {
+        "rows": 795,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            795,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            795,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_015428_208679__episode_000001.hdf5",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_015428_208679_20261128_015514_fyh3u323/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_015536_209662/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 771,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_015536_209662_20261128_015626_rxqry5ik/episode_000001/episode-f6832bf8-a357-48d9-ae71-016e0209f75b",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_015536_209662__episode_000001.hdf5",
+      "rows": 771,
+      "check": {
+        "rows": 771,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            771,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            771,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_015536_209662__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_015536_209662_20261128_015626_rxqry5ik/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_015759_211540/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 883,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_015759_211540_20261128_015904_paaaj6w8/episode_000001/episode-ac387383-7ce3-477f-b1ba-e339fe7f4db3",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_015759_211540__episode_000001.hdf5",
+      "rows": 883,
+      "check": {
+        "rows": 883,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            883,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            883,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_015759_211540__episode_000001.hdf5",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_015759_211540_20261128_015904_paaaj6w8/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_020320_214997/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 867,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_020320_214997_20261128_020425_5qlgk1_b/episode_000001/episode-7a4ef1dd-cf44-4676-9e15-28f946b43ac3",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_020320_214997__episode_000001.hdf5",
+      "rows": 867,
+      "check": {
+        "rows": 867,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            867,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            867,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_020320_214997__episode_000001.hdf5",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_020320_214997_20261128_020425_5qlgk1_b/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_020451_216111/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 805,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_020451_216111_20261128_020535_krpdazz0/episode_000001/episode-a38542a5-8b68-4783-8a78-4d4c293ac812",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_020451_216111__episode_000001.hdf5",
+      "rows": 805,
+      "check": {
+        "rows": 805,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            805,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            805,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_020451_216111__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_020451_216111_20261128_020535_krpdazz0/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_021841_225035/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 3,
+      "expected_rows": 968,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_021841_225035_20261128_021944_8e_elwzb/episode_000001/episode-c836a242-83d0-4dfc-802d-e6ec952a73ad",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_021841_225035__episode_000001.hdf5",
+      "rows": 968,
+      "check": {
+        "rows": 968,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            968,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            968,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_021841_225035__episode_000001.hdf5",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_021841_225035_20261128_021944_8e_elwzb/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_022012_226154/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 1,
+      "expected_rows": 839,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_022012_226154_20261128_022102_zk0gv7i0/episode_000001/episode-aa3248a2-ef1a-4d6c-b0a7-b9ade1faf9f7",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_022012_226154__episode_000001.hdf5",
+      "rows": 839,
+      "check": {
+        "rows": 839,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            839,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            839,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_022012_226154__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_022012_226154_20261128_022102_zk0gv7i0/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_022508_229750/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 790,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_022508_229750_20261128_022551_0y7ve2io/episode_000001/episode-1ebd1c9f-ec52-4a04-81fb-2bf10bc7b3a8",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_022508_229750__episode_000001.hdf5",
+      "rows": 790,
+      "check": {
+        "rows": 790,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            790,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            790,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_022508_229750__episode_000001.hdf5",
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_022508_229750_20261128_022551_0y7ve2io/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_022847_232107/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 2,
+      "expected_rows": 834,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_022847_232107_20261128_022935_uaka77my/episode_000001/episode-3680744c-19c2-423a-ad8b-d78bad1f05a5",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_022847_232107__episode_000001.hdf5",
+      "rows": 834,
+      "check": {
+        "rows": 834,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            834,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            834,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_022847_232107__episode_000001.hdf5",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_022847_232107_20261128_022935_uaka77my/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261128_023002_233121/episodes/episode_000001",
+      "visual_review": "unreviewed",
+      "visual_note": "",
+      "trim_prefix_samples": 85,
+      "expected_rows": 708,
+      "status": "data_ready",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261128_023002_233121_20261128_023042_ekvasjjv/episode_000001/episode-ea6e9d3a-bc0b-4909-ba89-c5cea789a04d",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261128_023002_233121__episode_000001.hdf5",
+      "rows": 708,
+      "check": {
+        "rows": 708,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            708,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            708,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "source_success_label": "success",
+      "batch": "previous_54",
+      "split": "train",
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261128_023002_233121__episode_000001.hdf5",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261128_023002_233121_20261128_023042_ekvasjjv/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_201306_44215/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_201306_44215_20261129_201345_v1x3uwf2/episode_000001/episode-cb1e5280-3356-47e0-9b64-60d29c78b4ec",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_201306_44215__episode_000001.hdf5",
+      "rows": 630,
+      "check": {
+        "rows": 630,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            630,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            630,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "validation",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_201306_44215__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 0.06666666666666667,
+      "visual_review_required": true,
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_201306_44215_20261129_201345_v1x3uwf2/episode_000001.hdf5",
+      "previous_split": "validation",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_201618_46431/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_201618_46431_20261129_201722_arvy39_4/episode_000001/episode-b7703aa4-a696-45cf-bdb3-85ab672e8c2e",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_201618_46431__episode_000001.hdf5",
+      "rows": 741,
+      "check": {
+        "rows": 741,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            741,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            741,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "train",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 1,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_201618_46431__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 0.03333333333333333,
+      "visual_review_required": true,
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_201618_46431_20261129_201722_arvy39_4/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_201757_47628/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_201757_47628_20261129_201841_hu41sqyo/episode_000001/episode-babcf968-8ce6-4a6d-a3e3-617f5bc9e46d",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_201757_47628__episode_000001.hdf5",
+      "rows": 730,
+      "check": {
+        "rows": 730,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            730,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            730,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "validation",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 3,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_201757_47628__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 0.1,
+      "visual_review_required": true,
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_201757_47628_20261129_201841_hu41sqyo/episode_000001.hdf5",
+      "previous_split": "validation",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_201954_49134/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_201954_49134_20261129_202050_187kol73/episode_000001/episode-470744a3-7cb0-4c53-a8bc-7679c3a404d4",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_201954_49134__episode_000001.hdf5",
+      "rows": 783,
+      "check": {
+        "rows": 783,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            783,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            783,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "train",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_201954_49134__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 0.06666666666666667,
+      "visual_review_required": true,
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_201954_49134_20261129_202050_187kol73/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_202147_50605/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_202147_50605_20261129_202249_gmbr2he9/episode_000001/episode-3e341c5d-1193-49ef-8700-f368b3842b5c",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_202147_50605__episode_000001.hdf5",
+      "rows": 697,
+      "check": {
+        "rows": 697,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            697,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            697,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "validation",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_202147_50605__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 0.06666666666666667,
+      "visual_review_required": true,
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_202147_50605_20261129_202249_gmbr2he9/episode_000001.hdf5",
+      "previous_split": "validation",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_203111_56571/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_203111_56571_20261129_203205__9yov9e3/episode_000001/episode-91948514-4bc2-4a25-b566-1a27717f4c67",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_203111_56571__episode_000001.hdf5",
+      "rows": 1019,
+      "check": {
+        "rows": 1019,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            1019,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            1019,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "train",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_203111_56571__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 0.06666666666666667,
+      "visual_review_required": true,
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_203111_56571_20261129_203205__9yov9e3/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_204132_63304/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_204132_63304_20261129_204218_l0ae129s/episode_000001/episode-79ce130c-6685-4a07-8155-d539e7cd8ea1",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_204132_63304__episode_000001.hdf5",
+      "rows": 795,
+      "check": {
+        "rows": 795,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            795,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            795,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "train",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_204132_63304__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 0.06666666666666667,
+      "visual_review_required": true,
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_204132_63304_20261129_204218_l0ae129s/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_204243_64291/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_204243_64291_20261129_204346_u5j60m7l/episode_000001/episode-474c400d-c3ee-4940-945f-fa7ab4d54449",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_204243_64291__episode_000001.hdf5",
+      "rows": 850,
+      "check": {
+        "rows": 850,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            850,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            850,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "train",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_204243_64291__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 0.06666666666666667,
+      "visual_review_required": true,
+      "final_visual_grade": "qualified",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_204243_64291_20261129_204346_u5j60m7l/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_204456_65881/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_204456_65881_20261129_204542_wj21slks/episode_000001/episode-96f2856c-c05d-4020-865a-1fb5e2a88500",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_204456_65881__episode_000001.hdf5",
+      "rows": 738,
+      "check": {
+        "rows": 738,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            738,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            738,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "validation",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 110,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_204456_65881__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 3.6666666666666665,
+      "visual_review_required": true,
+      "visual_note": "前缀已在派生视图裁去 3.67 秒；需确认任务起点未丢失。",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_204456_65881_20261129_204542_wj21slks/episode_000001.hdf5",
+      "previous_split": "validation",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_204620_66958/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_204620_66958_20261129_204704_uncyrr63/episode_000001/episode-486ac5a7-64bb-4113-aa18-7d75bf6c8340",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_204620_66958__episode_000001.hdf5",
+      "rows": 793,
+      "check": {
+        "rows": 793,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            793,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            793,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "train",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_204620_66958__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 0.06666666666666667,
+      "visual_review_required": true,
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_204620_66958_20261129_204704_uncyrr63/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_205026_69706/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_205026_69706_20261129_205111_f218emo9/episode_000001/episode-6d1670ab-b847-4034-8f05-1761a643ce03",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_205026_69706__episode_000001.hdf5",
+      "rows": 825,
+      "check": {
+        "rows": 825,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            825,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            825,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "validation",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 79,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_205026_69706__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 2.6333333333333333,
+      "visual_review_required": true,
+      "visual_note": "前缀已在派生视图裁去 2.63 秒；需确认任务起点未丢失。",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_205026_69706_20261129_205111_f218emo9/episode_000001.hdf5",
+      "previous_split": "validation",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_205145_70740/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_205145_70740_20261129_205231_052ohb6u/episode_000001/episode-fe59d09a-2464-436a-bfec-1cc855a030ec",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_205145_70740__episode_000001.hdf5",
+      "rows": 835,
+      "check": {
+        "rows": 835,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            835,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            835,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "train",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 79,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_205145_70740__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 2.6333333333333333,
+      "visual_review_required": true,
+      "visual_note": "前缀已在派生视图裁去 2.63 秒；需确认任务起点未丢失。",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_205145_70740_20261129_205231_052ohb6u/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_205350_72300/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_205350_72300_20261129_205445_7kiioqek/episode_000001/episode-6813cf90-6151-4699-8b18-723bf43eadde",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_205350_72300__episode_000001.hdf5",
+      "rows": 1018,
+      "check": {
+        "rows": 1018,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            1018,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            1018,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "validation",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 54,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_205350_72300__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 1.8,
+      "visual_review_required": true,
+      "visual_note": "前缀已在派生视图裁去 1.80 秒；需确认任务起点未丢失。",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_205350_72300_20261129_205445_7kiioqek/episode_000001.hdf5",
+      "previous_split": "validation",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_205514_73365/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_205514_73365_20261129_205558_6nfkne5s/episode_000001/episode-1c047560-371a-4717-b75d-312a7e8cc4cb",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_205514_73365__episode_000001.hdf5",
+      "rows": 804,
+      "check": {
+        "rows": 804,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            804,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            804,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "train",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 80,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_205514_73365__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 2.6666666666666665,
+      "visual_review_required": true,
+      "visual_note": "前缀已在派生视图裁去 2.67 秒；需确认任务起点未丢失。",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_205514_73365_20261129_205558_6nfkne5s/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_205622_74331/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_205622_74331_20261129_205715_7ccoofer/episode_000001/episode-0d6fb933-e499-43df-911b-4a445e757741",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_205622_74331__episode_000001.hdf5",
+      "rows": 1040,
+      "check": {
+        "rows": 1040,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            1040,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            1040,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "train",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 88,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_205622_74331__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 2.933333333333333,
+      "visual_review_required": true,
+      "visual_note": "前缀已在派生视图裁去 2.93 秒；需确认任务起点未丢失。",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_205622_74331_20261129_205715_7ccoofer/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261129_205745_75397/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261129_205745_75397_20261129_205836_tm41mu0i/episode_000001/episode-281e2996-a0c8-4876-bf6a-2ddb524aa644",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261129_205745_75397__episode_000001.hdf5",
+      "rows": 970,
+      "check": {
+        "rows": 970,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            970,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            970,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "added_batch_20261203",
+      "split": "train",
+      "visual_review": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 85,
+      "merged_hdf5": "/home/user01/data/jaka_dh_merged/merge_20261203_69580527/hdf5/session_20261129_205745_75397__episode_000001.hdf5",
+      "trim_prefix_seconds_30hz": 2.8333333333333335,
+      "visual_review_required": true,
+      "visual_note": "前缀已在派生视图裁去 2.83 秒；需确认任务起点未丢失。",
+      "final_visual_grade": "excellent",
+      "final_review_note": "",
+      "approach_review": "unreviewed",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261129_205745_75397_20261129_205836_tm41mu0i/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_015403_237770/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_015403_237770_20261130_015441_znzqp84_/episode_000001/episode-79e2d134-026e-4cd5-91a2-f5a19c29b3eb",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_015403_237770__episode_000001.hdf5",
+      "rows": 670,
+      "check": {
+        "rows": 670,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            670,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            670,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 73,
+      "split": "validation",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_015403_237770_20261130_015441_znzqp84_/episode_000001.hdf5",
+      "previous_split": "validation",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_020005_242498/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_020005_242498_20261130_020043_dh0s64xr/episode_000001/episode-a096d44e-7b60-4984-9549-260b9d582649",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_020005_242498__episode_000001.hdf5",
+      "rows": 626,
+      "check": {
+        "rows": 626,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            626,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            626,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 67,
+      "split": "validation",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_020005_242498_20261130_020043_dh0s64xr/episode_000001.hdf5",
+      "previous_split": "validation",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_020426_246514/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_020426_246514_20261130_020508_dg4tuj7j/episode_000001/episode-9c908bae-3d2a-464c-ad8d-baa3f67c01ad",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_020426_246514__episode_000001.hdf5",
+      "rows": 761,
+      "check": {
+        "rows": 761,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            761,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            761,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 48,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_020426_246514_20261130_020508_dg4tuj7j/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_020706_249696/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_020706_249696_20261130_020744_ds8a985v/episode_000001/episode-70f139cb-c71e-492e-a5cc-43b5f12fcb93",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_020706_249696__episode_000001.hdf5",
+      "rows": 691,
+      "check": {
+        "rows": 691,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            691,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            691,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 59,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_020706_249696_20261130_020744_ds8a985v/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_021311_254571/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_021311_254571_20261130_021352_urif1vbl/episode_000001/episode-02e5e356-6553-4da2-bd1c-3fd50b9a2344",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_021311_254571__episode_000001.hdf5",
+      "rows": 642,
+      "check": {
+        "rows": 642,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            642,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            642,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 84,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_021311_254571_20261130_021352_urif1vbl/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_021511_256084/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_021511_256084_20261130_021555_p7saow3a/episode_000001/episode-9994da33-1053-42c5-b493-da896b3cd522",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_021511_256084__episode_000001.hdf5",
+      "rows": 809,
+      "check": {
+        "rows": 809,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            809,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            809,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 70,
+      "split": "validation",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_021511_256084_20261130_021555_p7saow3a/episode_000001.hdf5",
+      "previous_split": "validation",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_021714_257633/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_021714_257633_20261130_021758_ch9d444q/episode_000001/episode-c3df4bce-9ad0-4f28-8f67-be0ac295dd2f",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_021714_257633__episode_000001.hdf5",
+      "rows": 807,
+      "check": {
+        "rows": 807,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            807,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            807,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 77,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_021714_257633_20261130_021758_ch9d444q/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_022041_259907/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_022041_259907_20261130_022138_g3z2epyy/episode_000001/episode-24ce67d0-6e96-44dd-9c1c-c467e67c6c1b",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_022041_259907__episode_000001.hdf5",
+      "rows": 909,
+      "check": {
+        "rows": 909,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            909,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            909,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_022041_259907_20261130_022138_g3z2epyy/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_022451_262684/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_022451_262684_20261130_022534_j7e9mzp8/episode_000001/episode-8b3f4ddb-05fe-44bd-bbfc-7da8517d2cbc",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_022451_262684__episode_000001.hdf5",
+      "rows": 624,
+      "check": {
+        "rows": 624,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            624,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            624,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 66,
+      "split": "validation",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_022451_262684_20261130_022534_j7e9mzp8/episode_000001.hdf5",
+      "previous_split": "validation",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_022608_263703/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_022608_263703_20261130_022705_3hoer2t1/episode_000001/episode-bef73e58-f030-401f-8454-ccea3321ff54",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_022608_263703__episode_000001.hdf5",
+      "rows": 741,
+      "check": {
+        "rows": 741,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            741,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            741,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_022608_263703_20261130_022705_3hoer2t1/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_022917_265846/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_022917_265846_20261130_023002_fzyy3h5w/episode_000001/episode-5f78b174-d245-4c75-bda4-9a7d56e8e7bb",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_022917_265846__episode_000001.hdf5",
+      "rows": 713,
+      "check": {
+        "rows": 713,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            713,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            713,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 64,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_022917_265846_20261130_023002_fzyy3h5w/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_023327_268792/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_023327_268792_20261130_023406_kg7ylum2/episode_000001/episode-1dd3004a-1370-41b2-b60d-46ec643af113",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_023327_268792__episode_000001.hdf5",
+      "rows": 691,
+      "check": {
+        "rows": 691,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            691,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            691,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup12_20261203",
+      "final_visual_grade": "unreviewed",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 64,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_023327_268792_20261130_023406_kg7ylum2/episode_000001.hdf5",
+      "previous_split": "train",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "operator_confirmed_success_and_technical_pass"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_035009_309871/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_035009_309871_20261130_035056_bhry_9vl/episode_000001/episode-cdf1b483-0ad2-4cce-ad2a-0fffc8072c31",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_035009_309871__episode_000001.hdf5",
+      "rows": 863,
+      "check": {
+        "rows": 863,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            863,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            863,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup8_20261203",
+      "final_visual_grade": "excellent",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 1,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_035009_309871_20261130_035056_bhry_9vl/episode_000001.hdf5",
+      "previous_split": "unassigned",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified",
+      "final_review_note": "",
+      "final_reviewed_at": "2026-12-03T10:30:15.365Z",
+      "final_review_source": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/latest8_review_snapshot_20261203.json"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_035218_311549/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_035218_311549_20261130_035315_3vgb_qge/episode_000001/episode-c9f26c63-fb22-4393-bf77-5d367dff61bc",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_035218_311549__episode_000001.hdf5",
+      "rows": 865,
+      "check": {
+        "rows": 865,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            865,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            865,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup8_20261203",
+      "final_visual_grade": "excellent",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_035218_311549_20261130_035315_3vgb_qge/episode_000001.hdf5",
+      "previous_split": "unassigned",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified",
+      "final_review_note": "",
+      "final_reviewed_at": "2026-12-03T10:30:23.866Z",
+      "final_review_source": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/latest8_review_snapshot_20261203.json"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_035354_312685/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_035354_312685_20261130_035440_c2xv902h/episode_000001/episode-a9281e62-4989-4b50-9492-58e058bbc334",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_035354_312685__episode_000001.hdf5",
+      "rows": 767,
+      "check": {
+        "rows": 767,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            767,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            767,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup8_20261203",
+      "final_visual_grade": "excellent",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_035354_312685_20261130_035440_c2xv902h/episode_000001.hdf5",
+      "previous_split": "unassigned",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified",
+      "final_review_note": "",
+      "final_reviewed_at": "2026-12-03T10:30:31.770Z",
+      "final_review_source": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/latest8_review_snapshot_20261203.json"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_035727_315240/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_035727_315240_20261130_035816_q0d_t42z/episode_000001/episode-61eb5514-f0ce-4d2d-b80e-ae342cf81eb6",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_035727_315240__episode_000001.hdf5",
+      "rows": 569,
+      "check": {
+        "rows": 569,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            569,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            569,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup8_20261203",
+      "final_visual_grade": "excellent",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_035727_315240_20261130_035816_q0d_t42z/episode_000001.hdf5",
+      "previous_split": "unassigned",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified",
+      "final_review_note": "",
+      "final_reviewed_at": "2026-12-03T10:30:41.246Z",
+      "final_review_source": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/latest8_review_snapshot_20261203.json"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_035832_316196/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_035832_316196_20261130_035909_uklkg2i7/episode_000001/episode-ac848c4a-3600-41b1-974b-9828e9a98cbb",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_035832_316196__episode_000001.hdf5",
+      "rows": 500,
+      "check": {
+        "rows": 500,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            500,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            500,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup8_20261203",
+      "final_visual_grade": "excellent",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 87,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_035832_316196_20261130_035909_uklkg2i7/episode_000001.hdf5",
+      "previous_split": "unassigned",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified",
+      "final_review_note": "",
+      "final_reviewed_at": "2026-12-03T10:30:50.137Z",
+      "final_review_source": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/latest8_review_snapshot_20261203.json"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_035925_317074/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_035925_317074_20261130_035959_t2rg0fj3/episode_000001/episode-1d8ba389-da75-4d0d-a9db-82dc767f35ff",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_035925_317074__episode_000001.hdf5",
+      "rows": 504,
+      "check": {
+        "rows": 504,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            504,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            504,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup8_20261203",
+      "final_visual_grade": "excellent",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 59,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_035925_317074_20261130_035959_t2rg0fj3/episode_000001.hdf5",
+      "previous_split": "unassigned",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified",
+      "final_review_note": "",
+      "final_reviewed_at": "2026-12-03T10:30:58.040Z",
+      "final_review_source": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/latest8_review_snapshot_20261203.json"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_040140_318918/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_040140_318918_20261130_040230_8_65wqoc/episode_000001/episode-3e8f0a02-bc41-4fb9-b5f0-eb9ac924b761",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_040140_318918__episode_000001.hdf5",
+      "rows": 682,
+      "check": {
+        "rows": 682,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            682,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            682,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup8_20261203",
+      "final_visual_grade": "excellent",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 2,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_040140_318918_20261130_040230_8_65wqoc/episode_000001.hdf5",
+      "previous_split": "unassigned",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified",
+      "final_review_note": "",
+      "final_reviewed_at": "2026-12-03T10:31:06.511Z",
+      "final_review_source": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/latest8_review_snapshot_20261203.json"
+    },
+    {
+      "source_episode": "/home/user01/data/jaka_dh_episodes/session_20261130_040420_320910/episodes/episode_000001",
+      "derived_episode": "/home/user01/data/jaka_dh_derived/session_20261130_040420_320910_20261130_040453__e9jrgg7/episode_000001/episode-9ed9ed6a-2ae1-404e-ace0-3e67167d4ed6",
+      "hdf5": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/hdf5/session_20261130_040420_320910__episode_000001.hdf5",
+      "rows": 534,
+      "check": {
+        "rows": 534,
+        "state_dim": 7,
+        "action_dim": 7,
+        "images": {
+          "workspace": [
+            534,
+            480,
+            640,
+            3
+          ],
+          "wrist": [
+            534,
+            480,
+            640,
+            3
+          ]
+        },
+        "numeric_check_pass": true
+      },
+      "batch": "followup8_20261203",
+      "final_visual_grade": "excellent",
+      "operator_confirmed_success": true,
+      "source_success_label": "success",
+      "status": "data_ready",
+      "trim_prefix_samples": 57,
+      "split": "train",
+      "source_hdf5": "/home/user01/data/jaka_dh_derived/session_20261130_040420_320910_20261130_040453__e9jrgg7/episode_000001.hdf5",
+      "previous_split": "unassigned",
+      "alignment_report": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/alignment_audit/report.json",
+      "technical_alignment_pass": true,
+      "selection_basis": "user_final_excellent_or_qualified",
+      "final_review_note": "",
+      "final_reviewed_at": "2026-12-03T10:31:35.591Z",
+      "final_review_source": "/home/user01/data/jaka_dh_datasets/dh7_clean_20261203_2e50ebe0/latest8_review_snapshot_20261203.json"
+    }
+  ],
+  "selection_policy": "previous50_plus8_operator_success_all_alignment_pass",
+  "source_review": "/home/user01/data/dh-review-four-grades/final-review-user.json",
+  "previous_manifest": "/home/user01/data/jaka_trial_20261201/prepared_1795805865669873334/dataset.json",
+  "raw_files_modified": false,
+  "split_strategy": "48_train_10_validation; validation only from28_new_episodes; no overlap with previous43_training_episodes",
+  "evaluation_scope": "episode-disjoint same-task validation; unseen object/layout generalization not guaranteed",
+  "review_status_counts": {
+    "qualified": 19,
+    "excellent": 27,
+    "unreviewed": 12
+  }
+}

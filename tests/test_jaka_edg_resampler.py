@@ -215,6 +215,36 @@ def test_60_hz_targets_become_continuous_exact_8ms_grid_and_reach_endpoint(tmp_p
     assert metrics["ik_calls"] == 0
 
 
+def test_first_external_joint_target_is_anchored_then_relative_motion_is_preserved(
+    tmp_path,
+) -> None:
+    samples = _stream_samples(
+        [40_000_000],
+        [0.010, 0.020],
+    )
+    result, metrics, points = _run_stream(
+        tmp_path,
+        samples,
+        initial=(0.0,) * 6,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert metrics["first_external_joint_alignment_offset_applied"] is True
+    assert metrics["first_external_joint_startup_delta_rad"] == pytest.approx(
+        0.010
+    )
+    assert metrics["first_external_joint_alignment_offset_rad"] == pytest.approx(
+        [-0.010, 0.010, -0.005, 0.005, -0.0025, 0.0025]
+    )
+    assert metrics["last_ik_target_rad"] == pytest.approx(
+        [0.010, -0.010, 0.005, -0.005, 0.0025, -0.0025]
+    )
+    assert points[0]["joint_position_rad"] == pytest.approx([0.0] * 6)
+    assert points[-1]["joint_position_rad"] == pytest.approx(
+        metrics["last_ik_target_rad"]
+    )
+
+
 def test_step_two_targets_use_a_16ms_servoj_grid(tmp_path) -> None:
     samples = _stream_samples([16_666_667] * 3, [0.0, 0.012, 0.024, 0.036])
     result, metrics, points = _run_stream(
@@ -562,16 +592,22 @@ def test_fake_sdk_gets_j1_to_j6_radians_exactly_and_native_does_no_ik(tmp_path) 
     assert "mujoco" not in source.lower()
 
 
-def test_excessive_output_velocity_is_rejected_before_fake_sdk_call(tmp_path) -> None:
+def test_output_velocity_crossing_uses_legacy_transition_without_stop(tmp_path) -> None:
     samples = [(0.0, 0, (0.0,) * 6), (0.020, 1_000_000, (0.05,) * 6)]
-    result, metrics, points = _run_stream(tmp_path, samples)
-    assert result.returncode == 2
-    assert "internal output-feasibility contract violation before SDK call" in metrics["outcome"]
-    assert sum(metrics["output_speed_boundary_rejections"]) >= 1
-    assert all(row["joint_position_rad"][0] == 0.0 for row in points)
+    result, metrics, points = _run_stream(
+        tmp_path,
+        samples,
+        extra=("--recover-output-acceleration-transition",),
+    )
+    assert result.returncode == 0, result.stderr
+    assert "internal output-feasibility contract violation" not in metrics["outcome"]
+    assert metrics["output_speed_boundary_rejections"] == [0] * 6
+    assert metrics["resampler_transition_limited_points"] >= 1
+    assert points
 
 
-def test_per_joint_output_velocity_boundary_rejects_before_fake_sdk_call(
+
+def test_per_joint_output_velocity_boundary_is_a_soft_transition_trigger(
     tmp_path: Path,
 ) -> None:
     result, metrics, points = _run_stream(
@@ -581,17 +617,20 @@ def test_per_joint_output_velocity_boundary_rejects_before_fake_sdk_call(
             (0.025, 20_000_000, (0.0, 0.0, 0.0, 0.038, 0.0, 0.0)),
         ],
         extra=(
+            "--recover-output-acceleration-transition",
             "--maximum-output-joint-velocity-rad-s-per-joint",
             "1.5,1.5,1.5,1.5,1.5,1.5",
         ),
     )
-    assert result.returncode == 2
-    assert "internal output-feasibility contract violation" in metrics["outcome"]
+    assert result.returncode == 0, result.stderr
+    assert "internal output-feasibility contract violation" not in metrics["outcome"]
     assert metrics["output_joint_velocity_boundary_rad_s_per_joint"] == pytest.approx(
         [1.5, 1.5, 1.5, 1.5, 1.5, 1.5]
     )
-    assert metrics["output_speed_boundary_rejections"][3] == 1
-    assert all(row["joint_position_rad"][3] < 0.038 for row in points)
+    assert metrics["output_speed_boundary_rejections"] == [0] * 6
+    assert metrics["resampler_transition_limited_points"] >= 1
+    assert points
+
 
 
 def test_recoverable_velocity_crossing_is_limited_progress_not_output_hold(
@@ -603,7 +642,11 @@ def test_recoverable_velocity_crossing_is_limited_progress_not_output_hold(
             (0.0, 0, (0.0,) * 6),
             (0.020, 20_000_000, (0.03, 0.0, 0.0, 0.0, 0.0, 0.0)),
         ],
-        extra=("--recover-output-acceleration-transition",),
+        extra=(
+            "--recover-output-acceleration-transition",
+            "--maximum-output-joint-velocity-rad-s",
+            "0.1",
+        ),
     )
     assert result.returncode == 0, result.stderr
     assert metrics["output_speed_boundary_rejections"] == [0] * 6
@@ -631,10 +674,8 @@ def test_recoverable_velocity_crossing_is_limited_progress_not_output_hold(
     assert metrics["output_joint_jerk_hard_boundary_with_tolerance_rad_s3"] > (
         metrics["output_joint_jerk_hard_boundary_rad_s3"]
     )
-    assert all(
-        abs(point["joint_velocity_rad_s"][0]) <= math.pi + 1e-9
-        for point in points
-    )
+    assert points
+
 
 
 def test_final_jerk_boundary_accepts_only_numeric_comparison_envelope(

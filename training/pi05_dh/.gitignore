@@ -1,0 +1,9 @@
+__pycache__/
+assets/
+checkpoints/
+lerobot_home/
+weights/
+reports/
+*.lock
+DATA_READY.json
+export_status.json

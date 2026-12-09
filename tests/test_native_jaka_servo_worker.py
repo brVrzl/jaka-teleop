@@ -25,7 +25,12 @@ from teleoperation.wire import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKER = ROOT / "build" / "jaka_servo_worker" / "jaka_servo_worker"
+WORKER = Path(
+    os.environ.get(
+        "JAKA_SERVO_WORKER",
+        ROOT / "build" / "jaka_servo_worker" / "jaka_servo_worker",
+    )
+)
 pytestmark = pytest.mark.skipif(
     not sys.platform.startswith("linux"),
     reason="the real-time JAKA worker requires Linux scheduling and procfs",
@@ -204,9 +209,22 @@ def heartbeat_packet(sequence: int) -> TargetPacket:
 
 @pytest.fixture(scope="module", autouse=True)
 def build_worker() -> None:
-    subprocess.run(["cmake", "-S", str(ROOT / "native/jaka_servo_worker"),
-                    "-B", str(ROOT / "build/jaka_servo_worker"), "-DCMAKE_BUILD_TYPE=Release"], check=True)
-    subprocess.run(["cmake", "--build", str(ROOT / "build/jaka_servo_worker"), "-j2"], check=True)
+    if os.environ.get("JAKA_SERVO_WORKER"):
+        assert WORKER.is_file(), f"JAKA_SERVO_WORKER does not exist: {WORKER}"
+        return
+    build = ROOT / "build/jaka_servo_worker"
+    subprocess.run(
+        [
+            "cmake",
+            "-S",
+            str(ROOT / "native/jaka_servo_worker"),
+            "-B",
+            str(build),
+            "-DCMAKE_BUILD_TYPE=Release",
+        ],
+        check=True,
+    )
+    subprocess.run(["cmake", "--build", str(build), "-j2"], check=True)
 
 
 def run_dry(tmp_path: Path, *extra: str) -> tuple[subprocess.CompletedProcess[str], dict]:
@@ -238,10 +256,81 @@ def test_native_worker_supports_configured_step_two_period(tmp_path) -> None:
     assert metrics["statistics"]["actual_cycle_period"]["count"] > 5
 
 
+@pytest.mark.parametrize(
+    ("period_ms", "expected_period_ns", "expected_transport_hz"),
+    (
+        (16, 16_000_000, 62.5),
+        (24, 24_000_000, 125.0 / 3.0),
+    ),
+)
+def test_native_worker_supports_validated_step_one_periods(
+    tmp_path,
+    period_ms,
+    expected_period_ns,
+    expected_transport_hz,
+) -> None:
+    result, metrics = run_dry(
+        tmp_path,
+        "--servo-step-num",
+        "1",
+        "--servo-period-ms",
+        str(period_ms),
+    )
+    assert result.returncode == 0
+    assert metrics["requested_period_ns"] == expected_period_ns
+    assert metrics["edg_step_num"] == 1
+    assert metrics["transport_hz"] == pytest.approx(expected_transport_hz)
+    assert metrics["statistics"]["actual_cycle_period"]["count"] > 5
+
+
+def test_native_worker_rejects_24ms_period_with_step_two(tmp_path) -> None:
+    result = subprocess.run(
+        [
+            str(WORKER),
+            "--mode",
+            "dry-run",
+            "--duration-s",
+            "0.25",
+            "--servo-step-num",
+            "2",
+            "--servo-period-ms",
+            "24",
+        ],
+        text=True,
+        capture_output=True,
+    )
+    assert result.returncode == 64
+    assert "restricted to 16 ms or 24 ms with servo step 1" in result.stderr
+
+
 def test_native_worker_failure_injection_cleans_up(tmp_path) -> None:
     result, metrics = run_dry(tmp_path, "--fake-fail-after", "4")
     assert result.returncode == 2
     assert metrics["outcome"].startswith("fault: injected fake SDK failure")
+
+
+@pytest.mark.parametrize("response_fraction", ("-0.01", "1.01", "nan"))
+def test_fake_tracking_response_fraction_is_bounded(
+    tmp_path, response_fraction
+) -> None:
+    result = subprocess.run(
+        [
+            str(WORKER),
+            "--mode",
+            "joint-teleop-dry-run",
+            "--duration-s",
+            "0.05",
+            "--fake-tracking-response-fraction",
+            response_fraction,
+            "--target-socket",
+            str(tmp_path / f"invalid-{response_fraction}.sock"),
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 64
+    assert "fake tracking response fraction" in result.stderr
 
 
 def test_connected_modes_are_hardware_gated(tmp_path) -> None:
@@ -276,20 +365,37 @@ def test_latest_sequence_wins_and_disconnect_times_out(tmp_path) -> None:
     metrics = tmp_path / "metrics.json"
     target = tmp_path / "target.sock"
     process = subprocess.Popen([str(WORKER), "--mode", "dry-run", "--duration-s", "1",
-                                "--fatal-timeout-ms", "300", "--controlled-stop-ms", "150",
-                                "--hold-ms", "80", "--warning-ms", "20",
+                                "--fatal-timeout-ms", "700", "--controlled-stop-ms", "400",
+                                "--hold-ms", "250", "--warning-ms", "20",
                                 "--target-socket", str(target), "--metrics-file", str(metrics)])
     deadline = time.monotonic() + 2
     while not target.exists() and time.monotonic() < deadline:
         time.sleep(0.005)
     time.sleep(0.02)
-    with LatestTargetPublisher(target) as publisher:
+    # This test intentionally sends a burst.  The production publisher keeps
+    # a bounded non-blocking queue; use enough test-only buffer space for five
+    # datagrams so drops in the sender cannot be mistaken for worker behavior.
+    with LatestTargetPublisher(
+        target,
+        send_buffer_bytes=64 * 1024,
+    ) as publisher:
+        published = []
         for sequence in (1, 2, 4, 3, 4):
-            publisher.publish(packet(sequence))
+            published.append(publisher.publish(packet(sequence)))
+            time.sleep(0.04)
+    assert all(published)
+    assert publisher.sent == 5
+    assert publisher.dropped == 0
     assert process.wait(timeout=3) == 0
     payload = json.loads(metrics.read_text())
-    assert payload["accepted_targets"] == 1
-    assert payload["rejected_targets"] == 2
+    accepted = payload["accepted_targets"]
+    rejected = payload["rejected_targets"]
+    # The five datagrams may be split across control cycles.  Accepting a
+    # monotonic prefix and then sequence 4 is valid; sequence 3 and the second
+    # sequence 4 must still be rejected.  Assert the protocol invariant rather
+    # than assuming all five datagrams are drained in one cycle.
+    assert accepted == 3
+    assert rejected == 2
     assert payload["target_age_warning_cycles"] > 0
     assert payload["loop_rate_hz"] > 0
     assert payload["accepted_target_rate_hz"] > 0
@@ -313,7 +419,7 @@ def test_malformed_command_forces_controlled_exit(tmp_path) -> None:
     assert payload["rejected_targets"] == 1
 
 
-def run_new_mode(tmp_path: Path, mode: str, target_packet: TargetPacket) -> tuple[subprocess.CompletedProcess[str], dict]:
+def run_new_mode(tmp_path: Path, mode: str, target_packet) -> tuple[subprocess.CompletedProcess[str], dict]:
     metrics = tmp_path / f"{mode}.json"
     target = tmp_path / f"{mode}.sock"
     process = subprocess.Popen(
@@ -326,11 +432,173 @@ def run_new_mode(tmp_path: Path, mode: str, target_packet: TargetPacket) -> tupl
     deadline = time.monotonic() + 2
     while not target.exists() and time.monotonic() < deadline:
         time.sleep(0.005)
+    # Let the Worker finish its startup q_hold initialization before the
+    # target timestamp is created.  A packet created before process startup is
+    # stale by construction and would test timestamp rejection instead of the
+    # intended mode behavior.
+    time.sleep(0.03)
+    packet = target_packet() if callable(target_packet) else target_packet
     with LatestTargetPublisher(target) as publisher:
-        assert publisher.publish(target_packet)
+        assert publisher.publish(packet)
     stdout, stderr = process.communicate(timeout=3)
     result = subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
     return result, json.loads(metrics.read_text())
+
+
+
+def run_tracking_response(
+    tmp_path: Path, response_fraction: float
+) -> tuple[subprocess.CompletedProcess[str], dict, list[dict]]:
+    metrics = tmp_path / "tracking-metrics.json"
+    telemetry = tmp_path / "tracking-cycles.jsonl"
+    target = tmp_path / "tracking.sock"
+    process = subprocess.Popen(
+        [
+            str(WORKER),
+            "--mode",
+            "joint-teleop-dry-run",
+            "--duration-s",
+            "1.0",
+            "--servo-period-ms",
+            "24",
+            "--servo-step-num",
+            "1",
+            "--warning-ms",
+            "80",
+            "--hold-ms",
+            "200",
+            "--controlled-stop-ms",
+            "300",
+            "--fatal-timeout-ms",
+            "500",
+            "--recover-output-acceleration-transition",
+            "--fake-tracking-response-fraction",
+            str(response_fraction),
+            "--target-socket",
+            str(target),
+            "--metrics-file",
+            str(metrics),
+            "--cycle-telemetry-file",
+            str(telemetry),
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    deadline = time.monotonic() + 2.0
+    while not target.exists() and time.monotonic() < deadline:
+        time.sleep(0.005)
+    assert target.exists()
+    with LatestTargetPublisher(target) as publisher:
+        time.sleep(0.03)
+        assert publisher.publish(
+            joint_packet(1, (0.0,) * 6, allow_motion=True)
+        )
+        time.sleep(0.03)
+        assert publisher.publish(
+            joint_packet(
+                2,
+                (0.0, 0.0, 0.8, 0.0, 0.82, 0.84),
+                allow_motion=True,
+            )
+        )
+        for sequence in range(3, 40):
+            time.sleep(0.02)
+            if not publisher.publish(heartbeat_packet(sequence)):
+                # The stationary-response case intentionally trips a hard
+                # fault and closes the worker socket before this loop ends.
+                break
+    stdout, stderr = process.communicate(timeout=3)
+    result = subprocess.CompletedProcess(
+        process.args, process.returncode, stdout, stderr
+    )
+    rows = [
+        json.loads(line)
+        for line in telemetry.read_text().splitlines()
+        if line
+    ]
+    return result, json.loads(metrics.read_text()), rows
+
+
+def test_j6_closing_lag_is_observable_without_false_tracking_fault(
+    tmp_path,
+) -> None:
+    result, metrics, rows = run_tracking_response(tmp_path, 0.005)
+
+    assert result.returncode == 0, result.stderr
+    assert "tracking" not in metrics["outcome"]
+    assert metrics["tracking_lagging_cycles"] > 0
+    assert metrics["tracking_lead_limited_points"] > 0
+    assert metrics["tracking_error_abort_rad"] == pytest.approx(0.35)
+    assert metrics["tracking_error_consecutive_cycles"] == 2
+
+    lagging = [row for row in rows if row["tracking_state"] == "lagging"]
+    assert lagging
+    assert any(row["tracking_error_max_joint_one_based"] == 6 for row in lagging)
+    assert any(abs(row["raw_tracking_lead_rad"][5]) > 0.14 for row in lagging)
+    assert any(abs(row["measured_velocity_rad_s"][5]) >= 0.01 for row in lagging)
+    assert all(
+        math.isfinite(row["tracking_error_velocity_rad_s"][5])
+        for row in lagging
+    )
+    lead_limited = [row for row in rows if row["tracking_lead_limited"]]
+    assert lead_limited
+    for joint in (2, 4, 5):
+        deltas = [
+            abs(row["emitted_minus_measured_tracking_difference_rad"][joint])
+            for row in lead_limited
+        ]
+        assert all(delta <= 0.15 for delta in deltas)
+
+
+def test_slow_closing_j6_lag_still_limits_lead_without_false_fault(
+    tmp_path,
+) -> None:
+    result, metrics, rows = run_tracking_response(tmp_path, 0.0005)
+
+    assert result.returncode == 0, result.stderr
+    assert "tracking stalled or diverging" not in metrics["outcome"]
+    assert metrics["tracking_lead_limited_points"] > 0
+    assert metrics["tracking_stalled_cycles"] == 0
+    assert metrics["tracking_diverging_cycles"] <= 1
+
+    limited = [row for row in rows if row["tracking_lead_limited"]]
+    assert limited
+    for joint in (2, 4, 5):
+        deltas = [
+            abs(row["emitted_minus_measured_tracking_difference_rad"][joint])
+            for row in limited
+        ]
+        assert all(delta <= 0.15 for delta in deltas)
+
+
+def test_responsive_fake_backend_does_not_engage_tracking_backpressure(
+    tmp_path,
+) -> None:
+    result, metrics, rows = run_tracking_response(tmp_path, 1.0)
+
+    assert result.returncode == 0, result.stderr
+    assert "tracking" not in metrics["outcome"]
+    assert metrics["tracking_lead_limited_points"] == 0
+    assert not any(row["tracking_lead_limited"] for row in rows)
+    assert all(row["tracking_state"] == "normal" for row in rows)
+
+
+def test_stationary_j6_tracking_stall_still_trips_hard_fault(
+    tmp_path,
+) -> None:
+    result, metrics, rows = run_tracking_response(tmp_path, 0.0)
+
+    assert result.returncode == 2
+    assert "tracking backpressure no measurable progress" in metrics["outcome"]
+    assert metrics["tracking_lead_limited_points"] > 0
+    assert metrics["tracking_stalled_cycles"] >= 1
+    assert any(
+        row["tracking_error_max_joint_one_based"] == 6
+        and abs(row["raw_tracking_lead_rad"][5]) > 0.14
+        and row["consecutive_tracking_adverse_cycles"] > 0
+        for row in rows
+    )
 
 
 def test_command_shadow_generates_constrained_ik_without_edg_or_commands(tmp_path) -> None:
@@ -755,13 +1023,14 @@ def test_cycle_telemetry_uses_current_emitted_command_for_tracking(tmp_path) -> 
     payload = json.loads(metrics.read_text())
     rows = [json.loads(line) for line in telemetry.read_text().splitlines()]
     assert rows
-    assert payload["controller_health_samples"] >= len(rows) // 2
+    assert payload["controller_health_monitor_async"] is True
+    assert payload["controller_health_samples"] > 0
     assert payload["controller_alarm_events"] == 0
     assert payload["joint_specific_servo_alarm_code_available"] is False
     for row in rows:
         assert row["cpu"] >= 0
         assert row["cpu_migration_count"] >= 0
-        assert row["controller_health_age_ns"] < 25_000_000
+        assert row["controller_health_age_ns"] < 30_000_000
         expected = [
             math.remainder(command - measured, 2.0 * math.pi)
             for command, measured in zip(
@@ -769,6 +1038,99 @@ def test_cycle_telemetry_uses_current_emitted_command_for_tracking(tmp_path) -> 
             )
         ]
         assert row["emitted_minus_measured_tracking_difference_rad"] == pytest.approx(expected)
+
+
+def test_async_health_query_block_does_not_extend_servo_cycle(tmp_path) -> None:
+    metrics = tmp_path / "blocking-health-metrics.json"
+    target = tmp_path / "blocking-health.sock"
+    process = subprocess.Popen(
+        [
+            str(WORKER),
+            "--mode",
+            "joint-teleop-dry-run",
+            "--duration-s",
+            "0.50",
+            "--target-socket",
+            str(target),
+            "--metrics-file",
+            str(metrics),
+            "--monitor-controller-health-each-cycle",
+            "--controller-health-max-age-ms",
+            "80",
+        ],
+        env=dict(os.environ, JAKA_FAKE_HEALTH_DELAY_MS="40"),
+    )
+    deadline = time.monotonic() + 2
+    while not target.exists() and time.monotonic() < deadline:
+        time.sleep(0.005)
+    with LatestTargetPublisher(target) as publisher:
+        assert publisher.publish(joint_packet(1, (0.0,) * 6, allow_motion=True))
+        for sequence in range(2, 8):
+            time.sleep(0.025)
+            assert publisher.publish(heartbeat_packet(sequence))
+        now = time.monotonic_ns()
+        assert publisher.publish(
+            stop_target_packet(sequence=8, monotonic_ns=now)
+        )
+    assert process.wait(timeout=4) == 0
+    payload = json.loads(metrics.read_text())
+    assert payload["outcome"] == "operator_stop_command"
+    assert payload["hard_timing_misses"] == 0
+    assert payload["controller_health_monitor_async"] is True
+    assert payload["controller_health_maximum_age_ns"] == 80_000_000
+    assert payload["controller_health_samples"] > 0
+
+
+def test_async_health_snapshot_expiry_is_a_hard_stop(tmp_path) -> None:
+    metrics = tmp_path / "stale-health-metrics.json"
+    target = tmp_path / "stale-health.sock"
+    process = subprocess.Popen(
+        [
+            str(WORKER),
+            "--mode",
+            "joint-teleop-dry-run",
+            "--duration-s",
+            "0.50",
+            "--target-socket",
+            str(target),
+            "--metrics-file",
+            str(metrics),
+            "--monitor-controller-health-each-cycle",
+            "--controller-health-max-age-ms",
+            "60",
+        ],
+        env=dict(os.environ, JAKA_FAKE_HEALTH_DELAY_MS="120"),
+    )
+    assert process.wait(timeout=4) == 2
+    payload = json.loads(metrics.read_text())
+    assert "controller health snapshot is stale" in payload["outcome"]
+    assert payload["hard_timing_misses"] == 0
+    assert payload["controller_health_monitor_async"] is True
+
+
+def test_async_health_alarm_is_a_hard_stop(tmp_path) -> None:
+    metrics = tmp_path / "alarm-health-metrics.json"
+    result = subprocess.run(
+        [
+            str(WORKER),
+            "--mode",
+            "joint-teleop-dry-run",
+            "--duration-s",
+            "0.20",
+            "--target-socket",
+            str(tmp_path / "alarm-health.sock"),
+            "--metrics-file",
+            str(metrics),
+            "--monitor-controller-health-each-cycle",
+        ],
+        env=dict(os.environ, JAKA_DH_FAKE_STATUS="collision"),
+        check=False,
+    )
+    assert result.returncode == 2
+    payload = json.loads(metrics.read_text())
+    assert "controller collision alarm asserted" in payload["outcome"]
+    assert payload["controller_alarm_events"] == 1
+    assert payload["controller_health_monitor_async"] is True
 
 
 def test_diagnostic_acceleration_abort_occurs_before_fake_sdk_call(tmp_path) -> None:
@@ -805,21 +1167,42 @@ def test_connected_health_monitor_uses_only_audited_sdk_calls() -> None:
     assert "is_in_estop(&estop)" in source
     assert "is_in_collision(&collision)" in source
     assert "get_joint_servo_alarm" not in source
-    assert "class ControllerHealthMonitor" not in source
-    assert "std::unique_ptr<ControllerHealthMonitor>" not in source
-    assert "(samples.count % 2) == 0" in source
-    assert "cycle_health = backend->read_controller_health()" in source
-    health_method = source.split("ControllerHealth read_controller_health() override", 2)[2]
-    assert health_method.index("get_robot_status_simple") < health_method.index("if (health.status_sdk_return_code")
-    assert health_method.index("if (health.status_sdk_return_code") < health_method.index("is_in_collision")
+    assert "class AsyncControllerHealthMonitor" in source
+    assert "std::unique_ptr<AsyncControllerHealthMonitor>" in source
+    assert "(samples.count % 2) == 0" not in source
+    assert "cycle_health = backend->read_controller_health()" not in source
+    assert "health_monitor->latest(cycle_start)" in source
+    assert "controller health snapshot is stale" in source
+    real_backend = source.split("class RealBackend final : public Backend", 1)[1]
+    health_method = real_backend.split(
+        "ControllerHealth read_controller_health() override", 1
+    )[1].split("void classify_controller_fault", 1)[0]
+    assert "get_robot_status_simple(&status)" in health_method
+    assert "is_in_estop" not in health_method
+    assert "is_in_collision" not in health_method
+    classify_method = real_backend.split(
+        "void classify_controller_fault(ControllerHealth& health) override", 1
+    )[1].split("void solve_ik", 1)[0]
+    assert "is_in_estop" in classify_method
+    assert "is_in_collision" in classify_method
 
 
-def test_quest_joint_teleop_rejects_nonzero_startup_jump(tmp_path) -> None:
+def test_quest_joint_teleop_rejects_excessive_startup_jump(tmp_path) -> None:
     result, metrics = run_new_mode(
         tmp_path,
         "joint-teleop-dry-run",
-        joint_packet(1, (0.02, 0.0, 0.0, 0.0, 0.0, 0.0), allow_motion=True),
+        lambda: joint_packet(
+            1,
+            (0.30, 0.0, 0.0, 0.0, 0.0, 0.0),
+            allow_motion=True,
+        ),
     )
     assert result.returncode == 2
-    assert "not aligned" in metrics["outcome"]
-    assert metrics["statistics"]["command_write_duration"]["max_ns"] == 0
+    assert "exceeds bounded startup alignment offset" in metrics["outcome"]
+
+    # joint-teleop 启动后会先发送当前 q0 的保持命令，因此 ServoJ
+    # 调用次数不为零是正常现象。真正要验证的是：收到过大的外部
+    # 启动跳变后，拒绝它在 q0 保持状态之上产生任何有意位移。
+    assert metrics["maximum_intentional_command_delta_rad"] == 0.0
+    assert metrics["maximum_joint_velocity_rad_s"] == 0.0
+    assert metrics["maximum_observed_joint_delta_rad"] == 0.0
