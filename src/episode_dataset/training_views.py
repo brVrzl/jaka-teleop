@@ -14,8 +14,8 @@ def absolute_native_action(values: Sequence[float]) -> np.ndarray:
     """Return the stored absolute target without a delta conversion."""
 
     array = np.asarray(values, dtype=np.float32)
-    if array.shape != (12,) or not np.isfinite(array).all():
-        raise ValueError("absolute action must be twelve finite values")
+    if array.shape not in {(7,), (12,)} or not np.isfinite(array).all():
+        raise ValueError("absolute action must contain seven or twelve finite values")
     return array.copy()
 
 
@@ -37,8 +37,9 @@ class ActDatasetAdapter:
 
     The repository does not vendor an upstream ACT trainer. This adapter uses
     a documented local convention: observations are uint8 CHW RGB arrays,
-    actions are absolute/native `[horizon, 12]` targets, and the boolean mask
-    marks real actions when the horizon reaches an episode/segment boundary.
+    actions are absolute/native `[horizon, 7]` or `[horizon, 12]` targets, and
+    the boolean mask marks real actions when the horizon reaches an
+    episode/segment boundary.
     """
 
     def __init__(
@@ -104,8 +105,9 @@ class ActDatasetAdapter:
             chunk_rows.append(candidate)
             previous = candidate
         actions = [absolute_native_action(candidate["action"]) for candidate in chunk_rows]
+        action_width = len(actions[0]) if actions else len(row["action"])
         mask = np.zeros(self.action_horizon, dtype=bool)
-        chunk = np.zeros((self.action_horizon, 12), dtype=np.float32)
+        chunk = np.zeros((self.action_horizon, action_width), dtype=np.float32)
         if actions:
             for action_index, action in enumerate(actions):
                 chunk[action_index] = action
@@ -172,9 +174,9 @@ def smoke_act_dataset(dataset_root: str | Path, *, split: str = "train", action_
     batch_indices = list(range(min(2, len(dataset))))
     batch = [dataset[index] for index in batch_indices]
     for sample in samples:
-        if sample["observation"]["state"].shape != (12,):
-            raise ValueError("ACT state shape is not (12,)")
-        if sample["action"].shape != (action_horizon, 12):
+        if sample["observation"]["state"].shape[0] not in {6, 7, 12}:
+            raise ValueError("ACT state width is unsupported")
+        if sample["action"].shape != (action_horizon, 7) and sample["action"].shape != (action_horizon, 12):
             raise ValueError("ACT action chunk shape is incorrect")
         if sample["observation"]["images"]["workspace"].shape[0] != 3:
             raise ValueError("workspace image is not CHW RGB")

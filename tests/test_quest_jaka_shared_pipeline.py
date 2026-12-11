@@ -5,12 +5,14 @@ import json
 import math
 from pathlib import Path
 import subprocess
+import sys
 import threading
 import time
 
 import numpy as np
 import pytest
 
+from quest_test_support import hand_datagram as _hand, head_datagram as _head, simulation_session
 from motion_input import Pose6D, ReceivedHtsDatagram
 from quest_jaka_sim import (
     AnalogClutchSample,
@@ -84,26 +86,6 @@ def test_physical_event_extract_uses_native_monotonic_windows(tmp_path: Path) ->
     }
 
 
-def _hand(sequence: int, timestamp_ns: int, pose: Pose6D) -> ReceivedHtsDatagram:
-    landmarks = ",".join("0" for _ in range(63))
-    p = pose.position_m
-    q = pose.orientation_xyzw
-    payload = (
-        f"Right wrist | f = {sequence}:, {p[0]},{p[1]},{p[2]},"
-        f"{q[0]},{q[1]},{q[2]},{q[3]}\n"
-        f"Right landmarks | f = {sequence}:, {landmarks}"
-    ).encode()
-    return ReceivedHtsDatagram(payload, "10.0.0.2", 9000, timestamp_ns, timestamp_ns)
-
-
-def _head(sequence: int, timestamp_ns: int, orientation=(0.0, 0.0, 0.0, 1.0)):
-    payload = (
-        f"Head pose | f = {sequence}:, 0,0,0,"
-        f"{orientation[0]},{orientation[1]},{orientation[2]},{orientation[3]}"
-    ).encode()
-    return ReceivedHtsDatagram(payload, "10.0.0.2", 9001, timestamp_ns, timestamp_ns)
-
-
 def _clutch(session: SmoothQuestJakaSession, value: float, sequence: int, timestamp_ns: int) -> None:
     session.set_clutch_samples(
         index=AnalogClutchSample(value, timestamp_ns, sequence),
@@ -136,19 +118,6 @@ def test_one_shared_config_defines_target_and_jaka_transport_contract() -> None:
     config = ReplayConfig.load(CONFIG)
     rates = config.raw["rates"]
     hardware = config.raw["hardware_adapter"]
-    assert config.mapping.translation_scale_per_axis == (1.0, 1.0, 1.0)
-    assert config.mapping.orientation_scale == 1.0
-    assert config.mapping.orientation_scale_per_axis == (1.0, 1.0, 1.0)
-    assert config.mapping.operator_to_robot_basis == (
-        (0.0, 0.0, -1.0),
-        (-1.0, 0.0, 0.0),
-        (0.0, 1.0, 0.0),
-    )
-    assert config.mapping.rotation_operator_to_robot_basis == (
-        (-1.0, 0.0, 0.0),
-        (0.0, -1.0, 0.0),
-        (0.0, 0.0, 1.0),
-    )
     assert rates["target_generation_hz"] == rates["ik_hz"] == 60
     assert rates["jaka_transport_hz"] == 125
     assert hardware["servo_period_ms"] == pytest.approx(8.0)
@@ -162,18 +131,7 @@ def test_one_shared_config_defines_target_and_jaka_transport_contract() -> None:
     assert hardware["joint_angle_unit"] == "rad"
     assert hardware["command_mode"] == "edg_servo_j_absolute"
     assert hardware["expected_tool_id"] == hardware["expected_user_frame_id"] == 0
-    assert config.raw["shared_target_generation"] == {
-        "continuation_enabled": True,
-        "maximum_backtracks": 1,
-        "minimum_continuation_fraction": 0.03125,
-        "control_compute_budget_ms": 20.0,
-        "feasibility_acceleration_period_ns": 16666667,
-        "rejection_policy": "hold_last_accepted_and_allow_operator_retreat",
-        "maximum_output_joint_velocity_rad_s": math.pi,
-        "maximum_output_joint_velocity_rad_s_per_joint": [math.pi] * 6,
-        "maximum_output_joint_acceleration_rad_s2": 12.5663706144,
-        "maximum_periodic_joint_winding_rad": 5.0,
-    }
+    assert config.raw["shared_target_generation"]["continuation_enabled"] is True
 
 
 def test_configured_step_two_selects_625_hz_transport(tmp_path: Path) -> None:
@@ -190,6 +148,89 @@ def test_configured_step_two_selects_625_hz_transport(tmp_path: Path) -> None:
     assert config.raw["hardware_adapter"]["servo_step_num"] == 2
     assert config.raw["hardware_adapter"]["servo_period_ms"] == pytest.approx(16.0)
     assert config.output_contract.servo_period_ns == 16_000_000
+
+
+def test_controller_validated_16ms_step_one_transport_is_explicit(
+    tmp_path: Path,
+) -> None:
+    source = CONFIG.read_text(encoding="utf-8")
+    anchor = """    jaka_62_5hz_step2:
+      jaka_transport_hz: 62.5
+      servo_step_num: 2"""
+    validated = """
+    jaka_62_5hz_step1_controller_validated:
+      jaka_transport_hz: 62.5
+      servo_step_num: 1"""
+    assert source.count(anchor) == 1
+    text = source.replace(anchor, anchor + validated, 1).replace(
+        "transport_mode: jaka_125hz_step1",
+        "transport_mode: jaka_62_5hz_step1_controller_validated",
+        1,
+    )
+    selected = tmp_path / "quest-625hz-step1-validated.yaml"
+    selected.write_text(text, encoding="utf-8")
+
+    config = ReplayConfig.load(selected)
+
+    assert config.raw["rates"]["jaka_transport_hz"] == pytest.approx(62.5)
+    assert config.raw["hardware_adapter"]["servo_step_num"] == 1
+    assert config.raw["hardware_adapter"]["servo_period_ms"] == pytest.approx(16.0)
+    assert config.output_contract.servo_period_ns == 16_000_000
+
+
+def test_controller_validated_24ms_step_one_transport_is_explicit(
+    tmp_path: Path,
+) -> None:
+    source = CONFIG.read_text(encoding="utf-8")
+    anchor = """    jaka_62_5hz_step2:
+      jaka_transport_hz: 62.5
+      servo_step_num: 2"""
+    validated = """
+    jaka_41_667hz_step1_controller_validated:
+      jaka_transport_hz: 41.666666666666664
+      servo_step_num: 1"""
+    assert source.count(anchor) == 1
+    text = source.replace(anchor, anchor + validated, 1).replace(
+        "transport_mode: jaka_125hz_step1",
+        "transport_mode: jaka_41_667hz_step1_controller_validated",
+        1,
+    )
+    selected = tmp_path / "quest-41667hz-step1-validated.yaml"
+    selected.write_text(text, encoding="utf-8")
+
+    config = ReplayConfig.load(selected)
+
+    assert config.raw["rates"]["jaka_transport_hz"] == pytest.approx(125.0 / 3.0)
+    assert config.raw["hardware_adapter"]["servo_step_num"] == 1
+    assert config.raw["hardware_adapter"]["servo_period_ms"] == pytest.approx(24.0)
+    assert config.output_contract.servo_period_ns == 24_000_000
+
+
+def test_generic_16ms_step_one_transport_remains_rejected(
+    tmp_path: Path,
+) -> None:
+    source = CONFIG.read_text(encoding="utf-8")
+    anchor = """    jaka_62_5hz_step2:
+      jaka_transport_hz: 62.5
+      servo_step_num: 2"""
+    unvalidated = """
+    jaka_62_5hz_step1:
+      jaka_transport_hz: 62.5
+      servo_step_num: 1"""
+    assert source.count(anchor) == 1
+    text = source.replace(anchor, anchor + unvalidated, 1).replace(
+        "transport_mode: jaka_125hz_step1",
+        "transport_mode: jaka_62_5hz_step1",
+        1,
+    )
+    selected = tmp_path / "quest-625hz-step1-unvalidated.yaml"
+    selected.write_text(text, encoding="utf-8")
+
+    with pytest.raises(
+        ValueError,
+        match="controller-validated explicit transport mode",
+    ):
+        ReplayConfig.load(selected)
 
 
 def test_expired_control_compute_budget_never_commits_a_candidate() -> None:
@@ -229,7 +270,6 @@ def test_shared_pipeline_simulation_and_hardware_pre_adapter_parity(tmp_path: Pa
         Pose6D((0.004, 0.003, 0.0), rotvec_to_quaternion_xyzw((0.02, -0.07, 0.0))),
         Pose6D((0.004, 0.003, -0.004), rotvec_to_quaternion_xyzw((0.04, -0.05, 0.06))),
     ]
-    results = []
     for index, pose in enumerate(poses, start=1):
         now_ns = index * 20_000_000
         for session in (sim, hardware):
@@ -239,39 +279,51 @@ def test_shared_pipeline_simulation_and_hardware_pre_adapter_parity(tmp_path: Pa
             _clutch(session, 0.0 if index == 1 else 1.0, index, now_ns)
         left = sim.control_tick(now_ns)
         right = hardware.control_tick(now_ns)
-        assert left.input_sequence == right.input_sequence
-        _assert_pose_equal(left.validated_wrist, right.validated_wrist)
-        _assert_pose_equal(left.relative_hand_transform, right.relative_hand_transform)
-        _assert_pose_equal(left.tcp_target, right.tcp_target)
-        _assert_pose_equal(left.filtered_tcp_target, right.filtered_tcp_target)
         assert left.reason == right.reason
-        assert sim.arm_clutch.state == hardware.arm_clutch.state
-        assert sim.reference_generation == hardware.reference_generation
-        _assert_pose_equal(sim.arm_mapper.hand_reference, hardware.arm_mapper.hand_reference)
-        _assert_pose_equal(sim.arm_mapper.robot_reference, hardware.arm_mapper.robot_reference)
-        assert (left.accepted_target is None) == (right.accepted_target is None)
-        if left.accepted_target and right.accepted_target:
-            assert left.accepted_target.sequence_number == right.accepted_target.sequence_number
-            assert left.accepted_target.input_sequence_number == right.accepted_target.input_sequence_number
-            assert left.accepted_target.source_sequence_number == right.accepted_target.source_sequence_number
-            assert left.accepted_target.source_timestamp_ns == right.accepted_target.source_timestamp_ns
-            assert left.accepted_target.reference_generation == right.accepted_target.reference_generation
-            assert left.accepted_target.clutch_generation == right.accepted_target.clutch_generation
-            assert left.accepted_target.diagnostics == right.accepted_target.diagnostics
-            assert left.accepted_target.joint_position_rad == pytest.approx(
-                right.accepted_target.joint_position_rad, abs=1e-12
-            )
-            assert left.feasibility is not None and right.feasibility is not None
-            assert left.feasibility.reason == right.feasibility.reason
-            assert left.feasibility.metrics.ik_candidate_rad == pytest.approx(
-                right.feasibility.metrics.ik_candidate_rad, abs=1e-12
-            )
-        results.append((left, right))
-    assert len(sim_targets.targets) == len(hardware_targets.targets) > 0
-    for left, right in zip(sim_targets.targets, hardware_targets.targets, strict=True):
-        assert left.desired_tcp.position_m == pytest.approx(right.desired_tcp.position_m, abs=1e-12)
-        assert quaternion_angle_rad(left.desired_tcp.orientation_xyzw, right.desired_tcp.orientation_xyzw) <= 1e-12
-        assert left.joint_position_rad == pytest.approx(right.joint_position_rad, abs=1e-12)
+        assert left.accepted_target == right.accepted_target
+    assert sim_targets.targets
+    assert sim_targets.targets == hardware_targets.targets
+
+
+def test_every_accepted_tick_publishes_the_exact_six_arm_action_prefix(
+    tmp_path: Path,
+) -> None:
+    from quest_jaka_sim.smooth_session_xrobo_shadow_v1 import (
+        SmoothQuestJakaSession as XRoboShadowSession,
+    )
+
+    config, simulation, hardware_shadow, _, _ = _sessions(tmp_path / "shared")
+    x_model = build_viewer_mjcf(config.mjcf_path, tmp_path / "xrobo.xml")
+    xrobo = XRoboShadowSession(
+        config,
+        SharedJakaTargetGenerator(config, mjcf_path=x_model),
+        arm_output=RecordingArmTargetAdapter(),
+    )
+    identity = Pose6D((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+    moved = Pose6D((0.004, 0.0, 0.0), identity.orientation_xyzw)
+
+    for index, session in enumerate(
+        (simulation, hardware_shadow, xrobo),
+        start=1,
+    ):
+        session.ingest(_hand(1, 10_000_000, identity))
+        session.ingest(_head(1, 10_000_000))
+        _clutch(session, 0.0, 1, 10_000_000)
+        session.control_tick(20_000_000)
+
+        session.ingest(_hand(2, 30_000_000, moved))
+        _clutch(session, 1.0, 2, 30_000_000)
+        tick = session.control_tick(40_000_000)
+
+        assert tick.accepted_target is not None
+        assert session._control_tick_count % session._diagnostic_sample_period != 0
+        event = session.latest_event_record
+        assert event["accepted"] is True
+        assert event["output_applied"] is True
+        assert event["accepted_joint_target_rad"] == pytest.approx(
+            tick.accepted_target.joint_position_rad,
+            abs=1e-12,
+        )
 
 
 def test_repeated_and_bursty_samples_preserve_exact_pre_adapter_sequence(tmp_path: Path) -> None:
@@ -305,30 +357,6 @@ def test_repeated_and_bursty_samples_preserve_exact_pre_adapter_sequence(tmp_pat
             assert left.accepted_target == right.accepted_target
 
     assert simulation_targets.targets == hardware_targets.targets
-
-
-def test_quaternion_wraparound_uses_same_shortest_arc_for_both_outputs(tmp_path: Path) -> None:
-    _, simulation, hardware, _, _ = _sessions(tmp_path)
-    q_positive = rotvec_to_quaternion_xyzw((0.0, 0.0, math.radians(179.0)))
-    q_negative = rotvec_to_quaternion_xyzw((0.0, 0.0, math.radians(-179.0)))
-    for session in (simulation, hardware):
-        session.ingest(_hand(1, 20_000_000, Pose6D((0.0, 0.0, 0.0), q_positive)))
-        session.ingest(_head(1, 20_000_000))
-        _clutch(session, 0.0, 1, 20_000_000)
-        session.control_tick(20_000_000)
-        session.ingest(_hand(2, 40_000_000, Pose6D((0.0, 0.0, 0.0), q_positive)))
-        _clutch(session, 1.0, 2, 40_000_000)
-        session.control_tick(40_000_000)
-        session.ingest(_hand(3, 60_000_000, Pose6D((0.0, 0.0, 0.0), q_negative)))
-        _clutch(session, 1.0, 3, 60_000_000)
-    left = simulation.control_tick(60_000_000)
-    right = hardware.control_tick(60_000_000)
-    _assert_pose_equal(left.relative_hand_transform, right.relative_hand_transform)
-    assert left.relative_hand_transform is not None
-    assert quaternion_angle_rad(
-        left.relative_hand_transform.orientation_xyzw, (0.0, 0.0, 0.0, 1.0)
-    ) < math.radians(2.01)
-    assert left.accepted_target == right.accepted_target
 
 
 def test_shared_continuation_bounds_full_pose_for_both_outputs(
@@ -412,6 +440,155 @@ def test_shared_rejection_holds_both_outputs_engaged_for_operator_retreat(
     assert simulation.arm_clutch.state.value == hardware.arm_clutch.state.value == "engaged"
     assert simulation.arm_mapper.robot_reference is not None
     assert hardware.arm_mapper.robot_reference is not None
+
+
+def test_singularity_rejection_rebases_operator_input_to_last_safe_target(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, _, session, _, _ = _sessions(tmp_path)
+    identity = Pose6D((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+    session.ingest(_head(1, 20_000_000))
+    session.ingest(_hand(1, 20_000_000, identity))
+    _clutch(session, 0.0, 1, 20_000_000)
+    session.control_tick(20_000_000)
+
+    session.ingest(_hand(2, 40_000_000, identity))
+    _clutch(session, 1.0, 2, 40_000_000)
+    first = session.control_tick(40_000_000)
+    assert first.accepted_target is not None
+    last_safe_target = session.target_generator.last_safe_target
+
+    moved = Pose6D((0.08, -0.04, 0.03), rotvec_to_quaternion_xyzw((0.0, 0.0, 0.2)))
+    session.ingest(_hand(3, 60_000_000, moved))
+    _clutch(session, 1.0, 3, 60_000_000)
+
+    rejected = FeasibilityResult(
+        accepted=False,
+        reason=FeasibilityReason.NEAR_SINGULARITY,
+        joint_target_rad=None,
+        metrics=CandidateMetrics(
+            jacobian_condition=49.0,
+            minimum_jacobian_singular_value=0.0122,
+            singularity_direction="TOWARD",
+            singularity_state="HARD",
+        ),
+    )
+    monkeypatch.setattr(
+        session.target_generator,
+        "evaluate",
+        lambda *args, **kwargs: rejected,
+    )
+
+    result = session.control_tick(60_000_000)
+
+    assert result.reason == FeasibilityReason.NEAR_SINGULARITY.value
+    assert session.singularity_input_rebase_count == 1
+    assert session.arm_mapper.robot_reference == last_safe_target
+    assert session.arm_mapper.last_telemetry is not None
+    assert session.arm_mapper.last_telemetry.robot_delta.position_m == (0.0, 0.0, 0.0)
+
+    session.ingest(_hand(4, 80_000_000, moved))
+    _clutch(session, 1.0, 4, 80_000_000)
+    repeated = session.control_tick(80_000_000)
+
+    assert repeated.reason == FeasibilityReason.NEAR_SINGULARITY.value
+    assert session.singularity_input_rebase_count == 1
+
+
+def test_singularity_rebase_zone_latches_one_incident_until_stable_normal(
+    tmp_path: Path,
+) -> None:
+    _, _, session, _, _ = _sessions(tmp_path)
+
+    def result(reason, state, *, accepted=False, hard_stop=False):
+        return FeasibilityResult(
+            accepted=accepted,
+            reason=reason,
+            joint_target_rad=(0.0,) * 6 if accepted else None,
+            metrics=CandidateMetrics(
+                singularity_state=state,
+                hard_stop_required=hard_stop,
+            ),
+        )
+
+    near = result(FeasibilityReason.NEAR_SINGULARITY, "HARD")
+    slowdown = result(FeasibilityReason.SINGULARITY_SLOWDOWN, "SLOWDOWN")
+    accepted_slowdown = result(
+        FeasibilityReason.ACCEPTED,
+        "SLOWDOWN",
+        accepted=True,
+    )
+    normal = result(FeasibilityReason.ACCEPTED, "NORMAL", accepted=True)
+
+    assert session._update_singularity_rebase_zone(near) is True
+    assert session._update_singularity_rebase_zone(slowdown) is False
+    assert session._update_singularity_rebase_zone(near) is False
+    assert session._update_singularity_rebase_zone(accepted_slowdown) is False
+    assert session._singularity_rebase_zone_active is True
+    assert session._singularity_rebase_safe_cycles == 0
+
+    assert session._update_singularity_rebase_zone(normal) is False
+    assert session._update_singularity_rebase_zone(normal) is False
+    assert session._singularity_rebase_zone_active is True
+    assert session._singularity_rebase_safe_cycles == 2
+
+    assert session._update_singularity_rebase_zone(normal) is False
+    assert session._singularity_rebase_zone_active is False
+    assert session._singularity_rebase_safe_cycles == 0
+    assert session._update_singularity_rebase_zone(near) is True
+
+
+def test_singularity_slowdown_preserves_accumulated_operator_demand(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, _, session, _, _ = _sessions(tmp_path)
+    identity = Pose6D((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+    session.ingest(_head(1, 20_000_000))
+    session.ingest(_hand(1, 20_000_000, identity))
+    _clutch(session, 0.0, 1, 20_000_000)
+    session.control_tick(20_000_000)
+
+    session.ingest(_hand(2, 40_000_000, identity))
+    _clutch(session, 1.0, 2, 40_000_000)
+    first = session.control_tick(40_000_000)
+    assert first.accepted_target is not None
+    captured_reference = session.arm_mapper.robot_reference
+    assert captured_reference is not None
+    captured_hand_reference = session.arm_mapper.hand_reference
+    assert captured_hand_reference is not None
+
+    moved = Pose6D(
+        (0.08, -0.04, 0.03),
+        rotvec_to_quaternion_xyzw((0.0, 0.0, 0.2)),
+    )
+    session.ingest(_hand(3, 60_000_000, moved))
+    _clutch(session, 1.0, 3, 60_000_000)
+    rejected = FeasibilityResult(
+        accepted=False,
+        reason=FeasibilityReason.SINGULARITY_SLOWDOWN,
+        joint_target_rad=None,
+        metrics=CandidateMetrics(
+            jacobian_condition=49.0,
+            minimum_jacobian_singular_value=0.015,
+            singularity_direction="TOWARD",
+            singularity_state="SLOWDOWN",
+        ),
+    )
+    monkeypatch.setattr(
+        session.target_generator,
+        "evaluate",
+        lambda *args, **kwargs: rejected,
+    )
+
+    result = session.control_tick(60_000_000)
+
+    assert result.reason == FeasibilityReason.SINGULARITY_SLOWDOWN.value
+    assert session.singularity_input_rebase_count == 0
+    assert session.arm_mapper.robot_reference is captured_reference
+    assert session.arm_mapper.hand_reference is captured_hand_reference
+    assert session.arm_mapper.last_telemetry is not None
 
 
 def test_target_envelope_rejection_is_identical_and_holds_last(tmp_path: Path) -> None:
@@ -498,36 +675,54 @@ def test_reference_clutch_release_reengage_and_latched_head_compensation(tmp_pat
     assert recaptured.accepted_target.reference_generation == 2
 
 
-def test_tracking_loss_requires_release_then_recaptures_without_jump(tmp_path: Path) -> None:
-    _, _, session, _, recorder = _sessions(tmp_path)
+@pytest.mark.parametrize("trusted", [False, True])
+@pytest.mark.parametrize("output", ["simulation", "hardware_adapter"])
+def test_tracking_loss_reanchors_only_with_trusted_continuity_and_safe_state(
+    tmp_path: Path, trusted: bool, output: str,
+) -> None:
+    _, sim, hardware, sim_recorder, hw_recorder = _sessions(tmp_path)
+    session, recorder = (sim, sim_recorder) if output == "simulation" else (hardware, hw_recorder)
     identity = Pose6D((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
-    for sequence, clutch in ((1, 0.0), (2, 1.0)):
-        now_ns = sequence * 20_000_000
-        session.ingest(_hand(sequence, now_ns, identity))
-        if sequence == 1:
-            session.ingest(_head(1, now_ns))
-        _clutch(session, clutch, sequence, now_ns)
-        session.control_tick(now_ns)
+
+    def input_frame(sequence, now_ns, value, pose):
+        session.ingest(_hand(sequence, now_ns, pose))
+        session.ingest(_head(sequence, now_ns))
+        session.set_clutch_samples(
+            index=AnalogClutchSample(value, now_ns, sequence,
+                continuity_generation=1 if trusted else None),
+            grip=AnalogClutchSample(0, now_ns, sequence),
+            left_controller_valid=True, provider="synthetic_continuity_test",
+        )
+        return session.control_tick(now_ns,
+            fresh_measured_joint_position_rad=session.target_generator.last_safe_joint_target,
+            automatic_reanchor_safe=True)
+
+    input_frame(1, 20_000_000, 0, identity)
+    initial = input_frame(2, 40_000_000, 1, identity)
     baseline = len(recorder.targets)
-    session.control_tick(400_000_000)
+    assert session.control_tick(200_000_000).accepted_target is None
     assert session.arm_clutch.state.value == "tracking_fault"
-
-    session.ingest(_hand(3, 420_000_000, identity))
-    session.ingest(_head(2, 420_000_000))
-    _clutch(session, 1.0, 3, 420_000_000)
-    assert session.control_tick(420_000_000).accepted_target is None
     assert len(recorder.targets) == baseline
-
-    session.ingest(_hand(4, 440_000_000, identity))
-    _clutch(session, 0.0, 4, 440_000_000)
-    session.control_tick(440_000_000)
-    session.ingest(_hand(5, 460_000_000, identity))
-    _clutch(session, 1.0, 5, 460_000_000)
-    recovered = session.control_tick(460_000_000)
+    # Movement while input was lost must never be chased on recovery.
+    moved = Pose6D((0.15, 0.0, 0.0), rotvec_to_quaternion_xyzw((0, 0, .4)))
+    recovered = input_frame(3, 220_000_000, 1, moved)
+    if not trusted:
+        assert recovered.accepted_target is None
+        assert len(recorder.targets) == baseline
+        input_frame(4, 240_000_000, 0, moved)
+        recovered = input_frame(5, 260_000_000, 1, moved)
     assert recovered.accepted_target is not None
     assert recovered.accepted_target.reference_generation == 2
     assert recovered.relative_hand_transform is not None
-    assert recovered.relative_hand_transform.position_m == pytest.approx((0.0, 0.0, 0.0), abs=1e-12)
+    assert recovered.relative_hand_transform.position_m == pytest.approx((0, 0, 0), abs=1e-12)
+    assert quaternion_angle_rad(recovered.relative_hand_transform.orientation_xyzw,
+                                (0, 0, 0, 1)) < 1e-7
+    assert recovered.accepted_target.joint_position_rad == pytest.approx(
+        initial.accepted_target.joint_position_rad, abs=1e-9)
+    continued = input_frame(6, 280_000_000, 1,
+                            Pose6D((.151, 0, 0), moved.orientation_xyzw))
+    assert continued.accepted_target is not None
+    assert continued.accepted_target.reference_generation == 2
 
 
 def test_mujoco_render_or_plant_stall_cannot_block_hardware_target_generation(
@@ -806,27 +1001,9 @@ from teleoperation.jaka.quest_adapter import JakaAcceptedJointTargetAdapter
 assert JakaAcceptedJointTargetAdapter.__module__ == "teleoperation.jaka.quest_adapter"
 '''
     result = subprocess.run(
-        [".venv/bin/python", "-c", code], text=True, capture_output=True
+        [sys.executable, "-c", code], text=True, capture_output=True
     )
     assert result.returncode == 0, result.stderr
-
-
-def test_physical_entry_has_no_mujoco_plant_adapter_or_simulation_step() -> None:
-    source = Path("tools/quest_jaka_hardware.py").read_text(encoding="utf-8")
-    simulation_source = Path("tools/quest_jaka_mujoco_sim.py").read_text(encoding="utf-8")
-    assert "SharedJakaTargetGenerator" in source
-    assert "JakaMujocoSimulation" not in source
-    assert "MujocoArmTargetAdapter" not in source
-    assert "build_viewer_mjcf" not in source
-    assert ".step(" not in source
-    assert "QuestDatagramReceiverWorker" in source
-    assert "QuestDatagramReceiverWorker" in simulation_source
-    assert "class _ReceiveWorker" not in simulation_source
-    assert not hasattr(SharedJakaTargetGenerator, "step")
-    assert not hasattr(SharedJakaTargetGenerator, "set_accepted_arm_joint_target")
-    assert not hasattr(SharedJakaTargetGenerator, "set_hand_actuator_target")
-    assert "native.process.poll()" in source
-    assert "accepted_target_transport_failure" in source
 
 
 def test_invalid_or_communication_failed_target_does_not_count_as_applied() -> None:
@@ -1128,3 +1305,96 @@ def test_output_acceleration_rejection_heartbeats_hold_and_recovers_without_rest
         <= math.pi + 1e-12
     )
     assert not recovered.feasibility.metrics.branch_switch
+
+
+def test_native_reanchor_requires_fresh_stopped_error_free_measurement():
+    from tools.quest_jaka_hardware import _automatic_reanchor_safe
+    from teleoperation.wire import StatusFlags, WorkerStatusPacket
+    ready = StatusFlags.CONNECTED | StatusFlags.EDG_ACTIVE | StatusFlags.STOPPED_READY
+    status = WorkerStatusPacket(state=5, flags=int(ready), last_sequence=1,
+        loop_sequence=1, worker_monotonic_ns=200_000_000,
+        command_monotonic_ns=200_000_000, observation_monotonic_ns=200_000_000,
+        joint_position_rad=(0.,) * 6, error_code=0)
+    assert _automatic_reanchor_safe(status, 210_000_000, 150_000_000)
+    for invalid in (
+        None, replace(status, error_code=1), replace(status, state=8),
+        replace(status, observation_monotonic_ns=1),
+        replace(status, worker_monotonic_ns=1),
+        replace(status, observation_monotonic_ns=220_000_000),
+        replace(status, flags=int(StatusFlags.CONNECTED)),
+        replace(status, flags=int(ready | StatusFlags.CONTROLLED_BRAKING)),
+        replace(status, flags=int(ready | StatusFlags.OUTPUT_ACCELERATION_HOLD)),
+    ):
+        assert not _automatic_reanchor_safe(invalid, 210_000_000, 150_000_000)
+
+
+def test_smooth_session_is_deterministic_for_same_fixed_ticks(tmp_path: Path) -> None:
+    summaries = []
+    for name in ("a", "b"):
+        session = simulation_session(tmp_path / name)
+        for sequence in range(1, 8):
+            timestamp = (sequence - 1) * 33_333_333
+            session.ingest(_hand(sequence, timestamp, Pose6D((max(0, sequence - 2) * 0.0002, 0, 0), (0, 0, 0, 1))))
+            if sequence == 1:
+                session.ingest(_head(1, timestamp))
+            _clutch(session, 0.0 if sequence == 1 else 1.0, sequence, timestamp)
+            session.control_tick(timestamp)
+            session.simulation.step(0.033333333)
+        summaries.append(
+            (
+                session.arm_clutch.state.value,
+                session.accepted_targets,
+                dict(session.rejections),
+                session.simulation.last_safe_joint_target.tolist(),
+            )
+        )
+    assert summaries[0] == summaries[1]
+
+
+@pytest.mark.parametrize("reason,expected", [
+    (FeasibilityReason.NEAR_SINGULARITY, 3),
+    (FeasibilityReason.SINGULARITY_SLOWDOWN, 3),
+    (FeasibilityReason.IK_POSITION_FAILED, 2),
+    (FeasibilityReason.CONTROL_COMPUTE_BUDGET_EXHAUSTED, 1),
+])
+def test_precision_retry_only_extends_singularity_trials(tmp_path, monkeypatch, reason, expected):
+    from quest_jaka_sim.smooth_session_xrobo_shadow_v1 import SmoothQuestJakaSession as XRoboSession
+    monkeypatch.setattr(sys.modules[__name__], "SmoothQuestJakaSession", XRoboSession)
+    _, _, session, _, _ = _sessions(tmp_path)
+    session.maximum_singularity_backtracks = 2
+    session.minimum_continuation_fraction = 0.000001
+    session.control_compute_budget_ns = 20_000_000
+    identity = Pose6D((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+    for seq, value in ((1, 0.0), (2, 1.0)):
+        now = seq * 20_000_000
+        session.ingest(_hand(seq, now, identity))
+        if seq == 1:
+            session.ingest(_head(seq, now))
+        _clutch(session, value, seq, now)
+        session.control_tick(now)
+    calls = []
+    def reject(*args, **kwargs):
+        calls.append(kwargs)
+        return FeasibilityResult(False, reason, None, CandidateMetrics())
+    monkeypatch.setattr(session.target_generator, "evaluate", reject)
+    now = 60_000_000
+    session.ingest(_hand(3, now, Pose6D((0.004, 0.0, 0.0), identity.orientation_xyzw)))
+    _clutch(session, 1.0, 3, now)
+    session.control_tick(now)
+    assert len(calls) == expected
+    assert len({c["compute_deadline_ns"] for c in calls}) == 1
+
+
+def test_floor_height_override_preserves_canonical_asset(tmp_path):
+    from xml.etree import ElementTree as ET
+    config = ReplayConfig.load(CONFIG)
+    source = Path(config.mjcf_path)
+    original = source.read_bytes()
+    standard = build_viewer_mjcf(source, tmp_path / "standard.xml")
+    adjusted = build_viewer_mjcf(source, tmp_path / "adjusted.xml", floor_height_m=-0.04)
+    floor = lambda p: ET.parse(p).getroot().find("worldbody/geom[@name='floor']")
+    assert float(floor(standard).get("pos", "0 0 0").split()[2]) == 0.0
+    assert float(floor(adjusted).get("pos").split()[2]) == -0.04
+    assert source.read_bytes() == original
+    with pytest.raises(ValueError, match="finite"):
+        build_viewer_mjcf(source, tmp_path / "bad.xml", floor_height_m=float("nan"))

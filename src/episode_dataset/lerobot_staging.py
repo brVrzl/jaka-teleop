@@ -410,6 +410,8 @@ class LeRobotStagingWriter:
         self._final_metadata_provider = provider
 
     def begin(self, prerequisites: StartPrerequisites, *, camera_max_age_ns: int) -> None:
+        if prerequisites.accepted.dataset_profile != "jaka_rh56_12d_v1":
+            raise ValueError("staging writer requires RH56; use the DH raw episode writer")
         if self._started:
             raise RuntimeError("episode already started")
         prerequisites.validate(camera_max_age_ns=camera_max_age_ns)

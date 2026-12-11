@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from .exporters import export_act_hdf5, export_lerobot_v3
+from .exporters import export_act_hdf5, export_lerobot_v3, smoke_lerobot_v3
 from .inspection import inspect_episode, play_episode, write_inspection_plot
 from .lerobot_staging import (
     materialize_staging_episode,
@@ -45,6 +45,47 @@ def build_parser(*, prog: str | None = None) -> argparse.ArgumentParser:
         help="skip NPY payload and raw JSONL reads",
     )
     validate.add_argument("--output", type=Path, help="optional JSON report")
+
+    dh = commands.add_parser("materialize-dh", help="materialize a DH raw archive as explicit 6- or 7-state/7-action RGB data")
+    dh.add_argument("episode", type=Path)
+    dh.add_argument("output_root", type=Path)
+    dh.add_argument(
+        "--arm-action-source",
+        choices=("accepted_event", "native_destination"),
+        default="accepted_event",
+        help=(
+            "six-arm action source; accepted_event is authoritative, while "
+            "native_destination recovers actions from pre-fix native cycles"
+        ),
+    )
+    dh.add_argument(
+        "--state-dim",
+        type=int,
+        choices=(6, 7),
+        default=7,
+        help=(
+            "default 7 requires DH controller-cache feedback for every selected "
+            "sample; 6 is only for explicitly recovering legacy arm-state episodes"
+        ),
+    )
+    dh.add_argument("--reviewed-success", action="store_true", help="operator has reviewed the full successful task demonstration")
+    dh.add_argument(
+        "--start-frame",
+        type=int,
+        default=None,
+        help=(
+            "first absolute samples.jsonl row to include; inclusive; defaults to "
+            "the first usable row after trimming the unavailable prefix"
+        ),
+    )
+    dh.add_argument(
+        "--end-frame",
+        type=int,
+        help=(
+            "last absolute samples.jsonl row to include; inclusive; defaults to "
+            "the final source sample"
+        ),
+    )
 
     inspect = commands.add_parser(
         "inspect",
@@ -102,6 +143,15 @@ def build_parser(*, prog: str | None = None) -> argparse.ArgumentParser:
     lerobot = formats.add_parser("lerobot-v3")
     lerobot.add_argument("output", type=Path)
     lerobot.add_argument("--repo-id", required=True)
+
+    lerobot_smoke = commands.add_parser(
+        "smoke-lerobot-v3",
+        help="load a finalized LeRobot v3 dataset and verify state/action dimensions",
+    )
+    lerobot_smoke.add_argument("dataset_root", type=Path)
+    lerobot_smoke.add_argument("--repo-id", required=True)
+    lerobot_smoke.add_argument("--state-dim", type=int, required=True)
+    lerobot_smoke.add_argument("--action-dim", type=int, required=True)
 
     review_staging = commands.add_parser(
         "review-staging", help="write a local HTML review page for a staging episode"
@@ -268,6 +318,18 @@ def _load_policy_view_config(
 
 def main(argv: list[str] | None = None, *, prog: str | None = None) -> int:
     args = build_parser(prog=prog).parse_args(argv)
+    if args.command == "materialize-dh":
+        from .dh_collection import materialize_dh_episode
+        print(materialize_dh_episode(
+            args.episode,
+            args.output_root,
+            reviewed_success=args.reviewed_success,
+            arm_action_source=args.arm_action_source,
+            state_dim=args.state_dim,
+            start_frame=args.start_frame,
+            end_frame=args.end_frame,
+        ))
+        return 0
     if args.command == "validate":
         reports = [
             validate_episode(path, deep=not args.fast) for path in args.episodes
@@ -367,6 +429,15 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> int:
             _write_report(args.output, result)
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0 if result["status"] == "passed" else 1
+    if args.command == "smoke-lerobot-v3":
+        result = smoke_lerobot_v3(
+            args.dataset_root,
+            repo_id=args.repo_id,
+            state_dim=args.state_dim,
+            action_dim=args.action_dim,
+        )
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0
     if args.command in {"act-smoke", "act-force-smoke", "openpi-smoke"}:
         view_name = "act_force" if args.command == "act-force-smoke" else None
         dataset_root, view_config = _load_policy_view_config(

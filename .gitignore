@@ -51,3 +51,22 @@ events.out.tfevents.*
 *.tar
 *.tar.gz
 *.egg-info/
+
+# DH robot models and local runtime outputs
+!assets/jaka_dh_8ms.xml
+!assets/dh_pge_50_26_proxy.xml
+/edg-mode-compat/compat.so
+/edg-mode-compat/sender
+*.hdf5
+*.safetensors
+*.partial
+
+# DH fine-tuning outputs
+/training/pi05_dh/lerobot_home/
+/training/pi05_dh/weights/
+/training/pi05_dh/checkpoints/
+/training/pi05_dh/reports/
+/training/pi05_dh/assets/
+/training/pi05_dh/export.lock
+/training/pi05_dh/export_status.json
+/training/pi05_dh/DATA_READY.json

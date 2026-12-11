@@ -28,6 +28,7 @@ from episode_dataset.exporters import (
     _validate_lerobot_video_shape,
     export_act_hdf5,
     export_lerobot_v3,
+    smoke_lerobot_v3,
 )
 from episode_dataset.manifest import build_dataset_manifest, compute_train_statistics
 from episode_dataset.inspection import inspect_episode, write_inspection_plot
@@ -61,18 +62,44 @@ def test_lerobot_export_rejects_video_width_that_hangs_default_encoder() -> None
     )
 
 
-def test_raw_episode_writer_aligns_two_videos_with_parquet_rows(tmp_path: Path) -> None:
+@pytest.mark.parametrize("profile,state_width,action_width", [("jaka_rh56_12d_v1", 12, 12), ("jaka_dh_7d_v1", 7, 7), ("jaka_dh_armstate6_action7_v1", 6, 7)])
+def test_raw_episode_writer_aligns_two_videos_with_parquet_rows(tmp_path: Path, profile, state_width, action_width) -> None:
     pytest.importorskip("pyarrow")
     writer = RawEpisodeWriter(
         tmp_path,
         task_name="pick",
         operator="tester",
         dataset_fps=30,
+        dataset_profile=profile,
     )
     timestamp_ns = 1_000_000_000
     workspace = _camera("workspace", timestamp_ns, 1, width=12)
     wrist = _camera("wrist", timestamp_ns, 1, width=12)
     control = _control(timestamp_ns, trigger=True)
+
+    def dh_cache(stamp_ns: int, position_permille: int = 200):
+        return {
+            "query_start_ns": stamp_ns - 5_000_000,
+            "query_end_ns": stamp_ns,
+            "sdk_result": 0,
+            "valid": True,
+            "initialization": 1,
+            "grip": 1,
+            "position_permille": position_permille,
+            "source": "controller_cache",
+            "freshness_verified": False,
+            "device_sample_ns": None,
+        }
+
+    if profile == "jaka_dh_7d_v1":
+        control = replace(control, dataset_profile=profile, hand_observation=(0.2,),
+                          hand_target=(0.3,), source_timestamps_ns={"dh_position": timestamp_ns},
+                          source_timestamp_domains={"dh_position": "host_monotonic_ns"},
+                          dh_cached_feedback=dh_cache(timestamp_ns))
+    elif profile == "jaka_dh_armstate6_action7_v1":
+        control = replace(control, dataset_profile=profile, hand_observation=None,
+                          hand_source="unavailable", hand_target=(0.3,),
+                          arm_dq_measured=None, tcp_pose_xyzw=None)
     writer.begin(
         StartPrerequisites(
             trigger_press_monotonic_ns=timestamp_ns,
@@ -89,7 +116,13 @@ def test_raw_episode_writer_aligns_two_videos_with_parquet_rows(tmp_path: Path) 
         current_ns = timestamp_ns + index * 33_333_333
         current_workspace = _camera("workspace", current_ns, index + 1, width=12)
         current_wrist = _camera("wrist", current_ns, index + 1, width=12)
-        current_control = replace(control, host_monotonic_ns=current_ns)
+        current_control = replace(
+            control,
+            host_monotonic_ns=current_ns,
+            dh_cached_feedback=(
+                dh_cache(current_ns) if profile == "jaka_dh_7d_v1" else None
+            ),
+        )
         writer.append_raw_camera(current_workspace)
         writer.append_raw_camera(current_wrist)
         writer.append_sample(
@@ -119,8 +152,8 @@ def test_raw_episode_writer_aligns_two_videos_with_parquet_rows(tmp_path: Path) 
         "observation.state",
         "action",
     ]
-    assert table.column("observation.state").type.list_size == 12
-    assert table.column("action").type.list_size == 12
+    assert table.column("observation.state").type.list_size == state_width
+    assert table.column("action").type.list_size == action_width
     assert (episode / "fixed_camera.mp4").is_file()
     assert (episode / "wrist_camera.mp4").is_file()
     assert json.loads((episode / "episode.json").read_text())["num_frames"] == 3
@@ -129,6 +162,222 @@ def test_raw_episode_writer_aligns_two_videos_with_parquet_rows(tmp_path: Path) 
     assert validation["training_eligible"] is False
     assert validation["quality"]["quest_recorded"] is False
     assert validation["quality"]["depth_recorded"] is False
+    pytest.importorskip("h5py")
+    metadata_path = episode / "episode.json"
+    metadata = json.loads(metadata_path.read_text())
+    assert len(metadata["channel_order"]["observation.state"]) == state_width
+    assert len(metadata["channel_order"]["action"]) == action_width
+    metadata["success_label"] = "success"
+    metadata_path.write_text(json.dumps(metadata))
+    output = export_act_hdf5(episode, tmp_path / "derived" / "episode.hdf5")
+    import h5py
+    with h5py.File(output, "r") as dataset:
+        assert dataset["observations/qpos"].shape == (3, state_width)
+        assert dataset["action"].shape == (3, action_width)
+        assert dataset["observations/images/workspace"][0].shape[-1] == 3
+        assert dataset["observations/images/wrist"][-1].shape[-1] == 3
+        assert dataset.attrs["dataset_profile"] == profile
+        if profile != "jaka_rh56_12d_v1":
+            assert dataset.attrs["dh_position_semantics"] == "normalized_reported_position_0_closed_1_open"
+            assert dataset.attrs["dh_device_position_scale"] == 1000
+            assert bool(dataset.attrs["dh_measured_state_in_observation"]) is (state_width == 7)
+            np.testing.assert_allclose(dataset["action"][:, -1], 0.3)
+        np.testing.assert_allclose(dataset["action"][0, :6], control.accepted_arm_q)
+    if profile == "jaka_dh_7d_v1":
+        feedback_path = episode / "audit/dh_feedback.jsonl"
+        feedback_rows = [json.loads(line) for line in feedback_path.read_text().splitlines()]
+        feedback_rows[0]["query_end_ns"] += 1
+        feedback_path.write_text("".join(json.dumps(row) + "\n" for row in feedback_rows))
+        invalid = validate_episode(episode, deep=True)
+        assert invalid["valid"] is False
+        assert any("DH feedback provenance invalid" in error for error in invalid["errors"])
+
+
+def test_raw_dh_lerobot_v3_uses_arm_state_and_dh_action_without_rh56_channels(
+    tmp_path: Path, monkeypatch
+) -> None:
+    pytest.importorskip("pyarrow")
+    writer = RawEpisodeWriter(
+        tmp_path,
+        task_name="pick",
+        operator="tester",
+        dataset_fps=30,
+        dataset_profile="jaka_dh_armstate6_action7_v1",
+    )
+    timestamp_ns = 1_000_000_000
+    control = replace(
+        _control(timestamp_ns, trigger=True),
+        dataset_profile="jaka_dh_armstate6_action7_v1",
+        hand_observation=None,
+        hand_source="unavailable",
+        hand_target=(0.3,),
+        arm_dq_measured=None,
+        tcp_pose_xyzw=None,
+    )
+    writer.begin(
+        StartPrerequisites(
+            trigger_press_monotonic_ns=timestamp_ns,
+            reference_established=True,
+            accepted=control,
+            workspace=_camera("workspace", timestamp_ns, 1, width=64),
+            wrist=_camera("wrist", timestamp_ns, 1, width=64),
+            maximum_start_delta_rad=0.2,
+            maximum_hand_start_delta_rad=0.2,
+        ),
+        camera_max_age_ns=100_000_000,
+    )
+    for index in range(2):
+        current_ns = timestamp_ns + index * 33_333_333
+        workspace = _camera("workspace", current_ns, index + 1, width=64)
+        wrist = _camera("wrist", current_ns, index + 1, width=64)
+        writer.append_raw_camera(workspace)
+        writer.append_raw_camera(wrist)
+        writer.append_sample(
+            CanonicalSample(
+                frame_index=index,
+                timestamp_ns=current_ns,
+                control=replace(control, host_monotonic_ns=current_ns),
+                workspace=workspace,
+                wrist=wrist,
+                source_offsets_ns={},
+                synchronization_valid=True,
+                nominal_slot_index=index,
+            )
+        )
+    episode = writer.finalize(
+        EpisodeStatus.COMPLETED,
+        termination_reason="test_complete",
+        trigger_release_monotonic_ns=timestamp_ns + 100_000_000,
+    )
+    metadata_path = episode / "episode.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata["success_label"] = "success"
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+    class FakeLeRobotDataset:
+        created = None
+
+        def __init__(self, root: Path) -> None:
+            self.root = root
+            self.frames = []
+
+        @classmethod
+        def create(cls, **kwargs):
+            root = Path(kwargs["root"])
+            (root / "meta").mkdir(parents=True)
+            cls.created = cls(root)
+            cls.created.create_kwargs = kwargs
+            return cls.created
+
+        def add_frame(self, frame):
+            self.frames.append(frame)
+
+        def save_episode(self):
+            pass
+
+        def finalize(self):
+            pass
+
+        def has_pending_frames(self):
+            return False
+
+    lerobot = types.ModuleType("lerobot")
+    datasets = types.ModuleType("lerobot.datasets")
+    module = types.ModuleType("lerobot.datasets.lerobot_dataset")
+    module.LeRobotDataset = FakeLeRobotDataset
+    monkeypatch.setitem(sys.modules, "lerobot", lerobot)
+    monkeypatch.setitem(sys.modules, "lerobot.datasets", datasets)
+    monkeypatch.setitem(sys.modules, "lerobot.datasets.lerobot_dataset", module)
+
+    output = export_lerobot_v3(episode, tmp_path / "lerobot", repo_id="local/dh-test")
+    fake = FakeLeRobotDataset.created
+    assert fake is not None
+    assert fake.create_kwargs["robot_type"] == "jaka_mini2_dh"
+    assert fake.create_kwargs["features"]["observation.state"]["shape"] == (6,)
+    assert fake.create_kwargs["features"]["action"]["shape"] == (7,)
+    assert "dh_position_actual" not in fake.create_kwargs["features"]["observation.state"]["names"]
+    assert fake.create_kwargs["features"]["action"]["names"][-1] == "dh_position_target"
+    assert "observation.force" not in fake.create_kwargs["features"]
+    assert len(fake.frames) == 2
+    assert fake.frames[0]["observation.state"].shape == (6,)
+    assert fake.frames[0]["action"].shape == (7,)
+    np.testing.assert_allclose(fake.frames[-1]["action"][-1], 0.3)
+    provenance = json.loads(
+        (output / "meta" / "embodied_lab_raw_provenance.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert provenance["dataset_profile"] == "jaka_dh_armstate6_action7_v1"
+    assert provenance["dh_measured_state_in_observation"] is False
+    assert provenance["dh_position_semantics"] == "normalized_reported_position_0_closed_1_open"
+    assert metadata_path.parent == episode
+
+
+def test_lerobot_v3_loader_smoke_checks_shapes_and_can_be_invoked_from_cli(
+    tmp_path: Path, monkeypatch
+) -> None:
+    class FakeLoader:
+        def __init__(self, repo_id, **kwargs):
+            self.repo_id = repo_id
+            self.root = kwargs["root"]
+            self.num_episodes = 1
+
+        def __len__(self):
+            return 3
+
+        def __getitem__(self, index):
+            return {
+                "episode_index": 0,
+                "observation.state": np.zeros((6,), dtype=np.float32),
+                "action": np.zeros((7,), dtype=np.float32),
+            }
+
+    module = types.ModuleType("lerobot.datasets.lerobot_dataset")
+    module.LeRobotDataset = FakeLoader
+    monkeypatch.setitem(sys.modules, "lerobot", types.ModuleType("lerobot"))
+    monkeypatch.setitem(sys.modules, "lerobot.datasets", types.ModuleType("lerobot.datasets"))
+    monkeypatch.setitem(sys.modules, "lerobot.datasets.lerobot_dataset", module)
+
+    result = smoke_lerobot_v3(
+        tmp_path,
+        repo_id="local/dh-test",
+        state_dim=6,
+        action_dim=7,
+    )
+    assert result["num_episodes"] == 1
+    assert result["num_samples"] == 3
+    assert result["samples"][-1]["dataset_index"] == 2
+    args = build_dataset_parser().parse_args(
+        [
+            "smoke-lerobot-v3",
+            str(tmp_path),
+            "--repo-id",
+            "local/dh-test",
+            "--state-dim",
+            "6",
+            "--action-dim",
+            "7",
+        ]
+    )
+    assert args.command == "smoke-lerobot-v3"
+    assert args.dataset_root == tmp_path
+
+
+@pytest.mark.parametrize("source,stamp", [("commanded", 1_000_000_000),
+                                          ("measured", None),
+                                          ("measured", 1_000_000_001),
+                                          ("measured", 800_000_000)])
+def test_dh_writer_rejects_unavailable_stale_or_nonmeasured_feedback(tmp_path, source, stamp):
+    control = replace(_control(1_000_000_000, trigger=True), dataset_profile="jaka_dh_7d_v1",
+                      hand_observation=(0.2,), hand_target=(0.3,), hand_source=source,
+                      source_timestamps_ns={"dh_position": stamp},
+                      source_timestamp_domains={"dh_position": "host_monotonic_ns"})
+    writer = RawEpisodeWriter(tmp_path, task_name="pick", operator="tester",
+                              dataset_profile="jaka_dh_7d_v1")
+    prerequisite = StartPrerequisites(1_000_000_000, True, control,
+        _camera("workspace", 1_000_000_000, 1), _camera("wrist", 1_000_000_000, 1), 0.2, 0.2)
+    with pytest.raises(ValueError, match="DH recording requires"):
+        writer.begin(prerequisite, camera_max_age_ns=100_000_000)
 
 
 def test_lerobot_staging_requires_review_before_parquet_materialization(

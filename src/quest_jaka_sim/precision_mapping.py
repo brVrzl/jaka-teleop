@@ -64,7 +64,11 @@ def gravity_aligned_head_yaw(head_orientation_xyzw: tuple[float, float, float, f
 class LatchedHeadYawArmMapper:
     """Maps a filtered wrist delta onto a captured authoritative robot TCP."""
 
-    def __init__(self, config: ProvisionalMappingConfig, profile: Se3FilterProfile) -> None:
+    def __init__(self, config: ProvisionalMappingConfig, profile: Se3FilterProfile,
+                 *, rotation_frame: str = "tool_local") -> None:
+        if rotation_frame not in {"tool_local", "head_horizontal", "tool_local_reverse_twist"}:
+            raise ValueError(f"unsupported rotation frame: {rotation_frame!r}")
+        self.rotation_frame = rotation_frame
         self.config = config
         self.profile = profile
         self._position_filter = OneEuroVectorFilter(
@@ -117,6 +121,24 @@ class LatchedHeadYawArmMapper:
         self.last_telemetry = ArmMappingTelemetry(identity, identity, identity, False, False)
         return robot_tcp
 
+    def rebase_robot_reference(self, robot_tcp: Pose6D) -> Pose6D:
+        """Discard accumulated operator demand without changing the latched axes."""
+
+        if self.filtered_wrist is None or self._yaw_rotation is None:
+            raise RuntimeError("arm references have not been captured")
+        self.hand_reference = self.filtered_wrist
+        self.robot_reference = robot_tcp
+        self.filtered_mapped_target = robot_tcp
+        identity = Pose6D((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+        self.last_telemetry = ArmMappingTelemetry(
+            identity,
+            identity,
+            identity,
+            False,
+            False,
+        )
+        return robot_tcp
+
     def target(self, wrist: Pose6D, *, timestamp_ns: int) -> Pose6D:
         if self.hand_reference is None or self.robot_reference is None or self._yaw_rotation is None:
             raise RuntimeError("arm references have not been captured")
@@ -149,8 +171,10 @@ class LatchedHeadYawArmMapper:
             self.config.orientation_scale_per_axis
             or (self.config.orientation_scale,) * 3
         )
-        if not np.allclose(translation_gain, 1.0) or not np.allclose(rotation_gain, 1.0):
-            raise ValueError("precision default requires fixed translation and rotation gains of 1.0")
+        if np.any(translation_gain > 1.0):
+            raise ValueError("precision translation gains must be in [0, 1]")
+        if not np.allclose(rotation_gain, 1.0):
+            raise ValueError("precision rotation gains must remain 1.0")
         # Translation is intentionally spatial: the configured basis is
         # documented as canonical-operator -> robot-base.  It must therefore
         # not be passed directly to compose_pose(), which expects a
@@ -158,7 +182,8 @@ class LatchedHeadYawArmMapper:
         # captured TCP orientation a second time and makes forward/up axes
         # change after every clutch cycle.
         robot_base_translation = (
-            np.asarray(self.config.operator_to_robot_basis) @ horizontal_translation
+            np.asarray(self.config.operator_to_robot_basis)
+            @ (horizontal_translation * translation_gain)
         )
 
         # Orientation remains a body-relative SE(3) delta. The fixed conjugation
@@ -180,6 +205,25 @@ class LatchedHeadYawArmMapper:
         robot_reference_rotation = quaternion_to_matrix(
             self.robot_reference.orientation_xyzw
         )
+        if self.rotation_frame == "head_horizontal":
+            # Use the same latched, gravity-aligned axes as translation.
+            # Convert a base-frame rotation to a local delta for compose_pose.
+            spatial_basis = np.asarray(self.config.operator_to_robot_basis)
+            robot_base_rotation = spatial_basis @ horizontal_rotation @ spatial_basis.T
+            robot_local_rotation = (
+                robot_reference_rotation.T @ robot_base_rotation @ robot_reference_rotation
+            )
+        if self.rotation_frame == "tool_local_reverse_twist":
+            from .se3 import (swing_twist_about_local_z,
+                              quaternion_multiply_xyzw, rotvec_to_quaternion_xyzw)
+            swing, twist = swing_twist_about_local_z(
+                matrix_to_quaternion_xyzw(robot_local_rotation)
+            )
+            robot_local_rotation = quaternion_to_matrix(
+                quaternion_multiply_xyzw(
+                    swing, rotvec_to_quaternion_xyzw((0.0, 0.0, -twist))
+                )
+            )
         robot_local_translation = (
             robot_reference_rotation.T @ robot_base_translation
         )

@@ -5,6 +5,7 @@ import math
 import os
 import socket
 import struct
+import time
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -308,18 +309,63 @@ class WorkerStatusReceiver:
         self._socket.setblocking(False)
         self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, receive_buffer_bytes)
         self._socket.bind(self.path)
+        self.poll_count = 0
+        self.empty_poll_count = 0
+        self.received_packets = 0
+        self.decode_errors = 0
+        self.last_packet_receive_monotonic_ns: int | None = None
+        self.maximum_packet_arrival_gap_ns = 0
+        self.maximum_worker_timestamp_gap_ns = 0
+        self.last_worker_monotonic_ns: int | None = None
 
     def latest(self) -> WorkerStatusPacket | None:
+        self.poll_count += 1
         result = None
         while True:
             try:
                 data = self._socket.recv(STATUS_STRUCT.size + 1)
             except BlockingIOError:
+                if result is None:
+                    self.empty_poll_count += 1
                 return result
             try:
-                result = decode_status(data)
+                packet = decode_status(data)
             except ValueError:
+                self.decode_errors += 1
                 continue
+            receive_ns = time.monotonic_ns()
+            if self.last_packet_receive_monotonic_ns is not None:
+                self.maximum_packet_arrival_gap_ns = max(
+                    self.maximum_packet_arrival_gap_ns,
+                    receive_ns - self.last_packet_receive_monotonic_ns,
+                )
+            worker_ns = int(packet.worker_monotonic_ns)
+            if self.last_worker_monotonic_ns is not None and worker_ns > 0:
+                self.maximum_worker_timestamp_gap_ns = max(
+                    self.maximum_worker_timestamp_gap_ns,
+                    worker_ns - self.last_worker_monotonic_ns,
+                )
+            if worker_ns > 0:
+                self.last_worker_monotonic_ns = worker_ns
+            self.last_packet_receive_monotonic_ns = receive_ns
+            self.received_packets += 1
+            result = packet
+
+    def diagnostics(self) -> dict[str, int | None]:
+        now_ns = time.monotonic_ns()
+        return {
+            "poll_count": self.poll_count,
+            "empty_poll_count": self.empty_poll_count,
+            "received_packets": self.received_packets,
+            "decode_errors": self.decode_errors,
+            "last_packet_receive_age_ns": (
+                None
+                if self.last_packet_receive_monotonic_ns is None
+                else now_ns - self.last_packet_receive_monotonic_ns
+            ),
+            "maximum_packet_arrival_gap_ns": self.maximum_packet_arrival_gap_ns,
+            "maximum_worker_timestamp_gap_ns": self.maximum_worker_timestamp_gap_ns,
+        }
 
     def close(self) -> None:
         self._socket.close()

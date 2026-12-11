@@ -16,6 +16,8 @@ from typing import Any, Protocol, Sequence
 
 import numpy as np
 
+from teleoperation.parallel_gripper import ParallelGripperControl
+
 from motion_input import CanonicalQuestState, HtsCanonicalAssembler, Pose6D, SerializationError, parse_hts_datagram
 from motion_input.hts_transport import ReceivedHtsDatagram
 
@@ -68,6 +70,11 @@ from .smooth_operator import Se3FilterProfile
 INPUT_RECOVERY_HOLD_REASON = "QUEST_INPUT_RECOVERY_HOLD"
 INPUT_RECOVERY_RECLUTCH_REASON = "QUEST_INPUT_RECOVERED_RECLUTCH_REQUIRED"
 INPUT_RECOVERY_TIMEOUT_REASON = "QUEST_INPUT_RECOVERY_TIMEOUT"
+_SINGULARITY_INPUT_REBASE_REASONS = frozenset(
+    {
+        FeasibilityReason.NEAR_SINGULARITY,
+    }
+)
 _CONTROL_TIMING_INDEX = {
     name: index for index, name in enumerate(CONTROL_TIMING_FIELDS)
 }
@@ -114,6 +121,7 @@ class SmoothQuestJakaSession:
         control_compute_budget_ms: float | None = None,
         normalized_hand_output: NormalizedHandOutput | None = None,
         arm_input_enabled: bool = True,
+        parallel_gripper: ParallelGripperControl | None = None,
     ) -> None:
         filter_values = config.raw.get("filter", {})
         profile_name = str(filter_values.get("selected_profile", "simulation_exploration"))
@@ -136,6 +144,9 @@ class SmoothQuestJakaSession:
                 raise ValueError("a plant-free target generator requires an explicit output adapter")
             arm_output = MujocoArmTargetAdapter(self.mujoco_plant)
         self.arm_output = arm_output
+        self.parallel_gripper = parallel_gripper
+        self.parallel_trigger = AnalogClutchSample(0, 0, 0, valid=False)
+        self._gripper_reference_generation = None
         self.normalized_hand_output = normalized_hand_output
         self.arm_input_enabled = bool(arm_input_enabled)
         self.input_recovery_timeout_ns = int(
@@ -213,7 +224,12 @@ class SmoothQuestJakaSession:
             released_at=released_at,
         )
         self.operator = self.arm_clutch
-        self.arm_mapper = LatchedHeadYawArmMapper(config.mapping, self.profile)
+        self.arm_mapper = LatchedHeadYawArmMapper(
+            config.mapping, self.profile,
+            rotation_frame=config.raw.get("precision_mapping", {}).get(
+                "rotation_frame", "tool_local"
+            ),
+        )
         self.latest_state: CanonicalQuestState | None = None
         self.last_input_sequence: int | None = None
         self.last_input_receive_ns: int | None = None
@@ -240,6 +256,9 @@ class SmoothQuestJakaSession:
         self._control_tick_count = 0
         self._diagnostic_sample_period = 30
         self.accepted_targets = 0
+        self.singularity_input_rebase_count = 0
+        self._singularity_rebase_zone_active = False
+        self._singularity_rebase_safe_cycles = 0
         self._accepted_sequence = 0
         self._last_accepted_generated_ns: int | None = None
         self.last_accepted_target: AcceptedArmTarget | None = None
@@ -456,16 +475,26 @@ class SmoothQuestJakaSession:
             return True
         return False
 
-    def ingest_shared_state(self, state: CanonicalQuestState) -> bool:
+    def ingest_shared_state(self, state: CanonicalQuestState, *, pose_only: bool = False) -> bool:
         """Broadcast one already-canonical Quest sample into this policy state."""
 
+        if state.raw_source_metadata.get("input_mode") == "xrobo-native-experimental":
+            if (self.mujoco_plant is None or not isinstance(self.arm_output, MujocoArmTargetAdapter)
+                    or self.normalized_hand_output is not None):
+                raise ValueError("unverified XRobo input is restricted to the MuJoCo output")
+        if pose_only and state.raw_source_metadata.get("input_mode") not in {
+            "right-touch-v1",
+            "xrobo-native-experimental",
+            "xrobo-native-compat-v1",
+        }:
+            raise ValueError("pose-only input requires the explicit right Touch protocol")
         self._shared_input_mode = True
         self.latest_state = state
         hand = state.right
         if (
             hand.tracking_valid
             and hand.wrist_pose is not None
-            and len(hand.joints) == 21
+            and (pose_only or len(hand.joints) == 21)
             and hand.host_sequence_number is not None
             and hand.host_sequence_number != self.last_input_sequence
         ):
@@ -511,7 +540,14 @@ class SmoothQuestJakaSession:
         self,
         now_ns: int,
         fresh_measured_joint_position_rad: Sequence[float] | None = None,
+        *,
+        automatic_reanchor_safe: bool = False,
     ) -> ArmControlTickResult:
+        if self.parallel_gripper is not None:
+            self.parallel_gripper.observe(now_ns)
+            if (self._index_sample.fresh(now_ns, self.arm_clutch.stale_after_ns)
+                    and not self.parallel_trigger.fresh(now_ns, self.arm_clutch.stale_after_ns)):
+                self.arm_clutch.fault(now_ns, "PARALLEL_TRIGGER_STALE_OR_INVALID")
         tick_started_ns = time.perf_counter_ns()
         timing_values = [0] * len(CONTROL_TIMING_FIELDS)
         self._control_tick_count += 1
@@ -545,16 +581,24 @@ class SmoothQuestJakaSession:
                 if self._input_recovery_started_ns is None:
                     self._input_recovery_started_ns = now_ns
                     self.input_recovery_count += 1
-            elif self._input_recovery_started_ns is not None:
+            recovery_elapsed_ns = (
+                0 if self._input_recovery_started_ns is None
+                else max(0, now_ns - self._input_recovery_started_ns)
+            )
+            if (self.input_recovery_timeout_ns > 0
+                    and recovery_elapsed_ns > self.input_recovery_timeout_ns):
+                self._input_recovery_persistent_hold = True
+                self.input_recovery_timeout_count += 1
+                self.arm_clutch.fault(now_ns, INPUT_RECOVERY_TIMEOUT_REASON)
+                self.arm_mapper.clear()
+                self._input_recovery_started_ns = None
+            elif arm_stream_valid and self._input_recovery_started_ns is not None:
                 self._input_recovery_started_ns = None
                 self.input_recovery_success_count += 1
 
         quest_input_finished_ns = time.perf_counter_ns()
 
         if not self.left_controller_valid:
-            if self.arm_clutch.state is not ArmClutchState.TRACKING_FAULT:
-                self.arm_clutch.fault(now_ns, "LEFT_CONTROLLER_STALE_OR_INVALID")
-                self.arm_mapper.clear()
             if self.hand_clutch.state is not HandClutchState.TRACKING_FAULT:
                 self.hand_clutch.fault(now_ns, "LEFT_CONTROLLER_STALE_OR_INVALID")
                 self._clear_hand_reference()
@@ -562,10 +606,6 @@ class SmoothQuestJakaSession:
         # Wrist loss belongs to the arm channel. Landmark-only loss belongs to
         # neither clutch state: H2 holds the last hand command without
         # extrapolation while a valid index-held arm may continue.
-        if not right.tracking_valid and self.arm_clutch.state is ArmClutchState.ENGAGED:
-            self.arm_clutch.fault(now_ns, "RIGHT_WRIST_TRACKING_LOST")
-            self.arm_mapper.clear()
-
         clutch_started_ns = quest_input_finished_ns
         arm_action = (
             self.arm_clutch.step(
@@ -574,6 +614,12 @@ class SmoothQuestJakaSession:
                 controller_valid=self.left_controller_valid,
                 continuous_inputs_valid=wrist_valid,
                 capture_inputs_valid=wrist_valid and head_valid,
+                automatic_reanchor_safe=(
+                    (isinstance(self.target_generator, JakaMujocoSimulation)
+                     or (automatic_reanchor_safe and fresh_measured_joint_position_rad is not None))
+                    and not self._input_recovery_persistent_hold
+                    and self._input_recovery_hard_stop_reason is None
+                ),
             )
             if (
                 self.arm_input_enabled
@@ -636,6 +682,11 @@ class SmoothQuestJakaSession:
                 if fresh_measured is not None
                 else tuple(float(value) for value in self.target_generator.last_safe_joint_target)
             )
+        if (arm_action is ClutchAction.CAPTURE_ARM_REFERENCE
+                and self.arm_clutch.transitions[-1].reason == "SHORT_INPUT_GAP_REANCHOR"):
+            # Capture the actual new input, never interpolate across a dropout.
+            self.buffer.clear()
+            state = replace(state, right=replace(state.right, wrist_pose=raw_quest_wrist))
         desired = self._arm_target(state, arm_action, now_ns)
         mapping_finished_ns = time.perf_counter_ns()
         timing_values[_CONTROL_TIMING_INDEX["mapping_duration_ns"]] = (
@@ -671,22 +722,6 @@ class SmoothQuestJakaSession:
             ensure_detailed_record()
             self._hold_rejected_started_ns = None
             heartbeat_applied = False
-            recovery_elapsed_ns = (
-                None
-                if self._input_recovery_started_ns is None
-                else max(0, now_ns - self._input_recovery_started_ns)
-            )
-            recovery_timed_out = bool(
-                recovery_elapsed_ns is not None
-                and self.input_recovery_timeout_ns > 0
-                and recovery_elapsed_ns > self.input_recovery_timeout_ns
-            )
-            if recovery_timed_out and not self._input_recovery_persistent_hold:
-                self._input_recovery_persistent_hold = True
-                self.input_recovery_timeout_count += 1
-                self.arm_clutch.fault(now_ns, INPUT_RECOVERY_TIMEOUT_REASON)
-                self.arm_mapper.clear()
-                self._input_recovery_started_ns = None
             recovery_hold = bool(
                 self.arm_input_enabled
                 and self.arm_clutch.state is ArmClutchState.TRACKING_FAULT
@@ -765,7 +800,7 @@ class SmoothQuestJakaSession:
                 control_compute_budget_exhausted=False,
                 control_tick_wall_ms=(time.perf_counter_ns() - tick_started_ns) / 1e6,
             )
-            self._publish_event_record(record, detailed=True)
+            self._finish_control_tick(record, detailed=True)
             event_diagnostic_duration_ns += time.perf_counter_ns() - diagnostic_started_ns
             self._finish_control_timing(
                 now_ns,
@@ -1031,6 +1066,10 @@ class SmoothQuestJakaSession:
                 ik_solution_rad=result.joint_target_rad,
                 ik_computation_ms=(time.perf_counter_ns() - started) / 1e6,
             )
+        entering_singularity_rebase_zone = (
+            self._update_singularity_rebase_zone(result)
+        )
+
         if result.reason is FeasibilityReason.CONTROL_COMPUTE_BUDGET_EXHAUSTED:
             self.control_compute_budget_exhausted_count += 1
         if not result.accepted:
@@ -1046,6 +1085,12 @@ class SmoothQuestJakaSession:
                 self.arm_clutch.fault(now_ns, result.reason.value)
                 self.arm_mapper.clear()
             self._handle_rejection(now_ns, result.reason.value)
+            if entering_singularity_rebase_zone:
+                self.arm_mapper.rebase_robot_reference(
+                    self.target_generator.last_safe_target
+                )
+                self.singularity_input_rebase_count += 1
+                record["singularity_input_rebased"] = True
             if result.metrics.hard_stop_required or branch_hard_stop:
                 hard_stop_reason = (
                     "HARD_SINGULARITY_AT_ACCEPTED_STATE"
@@ -1066,7 +1111,7 @@ class SmoothQuestJakaSession:
                     adapter_dispatch_ms=0.0,
                     control_tick_wall_ms=(time.perf_counter_ns() - tick_started_ns) / 1e6,
                 )
-                self._publish_event_record(record, detailed=True)
+                self._finish_control_tick(record, detailed=True)
                 event_diagnostic_duration_ns += time.perf_counter_ns() - diagnostic_started_ns
                 self._finish_control_timing(
                     now_ns,
@@ -1125,7 +1170,7 @@ class SmoothQuestJakaSession:
                 adapter_dispatch_ms=adapter_dispatch_ms,
                 control_tick_wall_ms=(time.perf_counter_ns() - tick_started_ns) / 1e6,
             )
-            self._publish_event_record(record, detailed=True)
+            self._finish_control_tick(record, detailed=True)
             event_diagnostic_duration_ns += time.perf_counter_ns() - diagnostic_started_ns
             self._finish_control_timing(
                 now_ns,
@@ -1209,6 +1254,7 @@ class SmoothQuestJakaSession:
             accepted_source_timestamp_ns=accepted_target.source_timestamp_ns,
             accepted_reference_generation=accepted_target.reference_generation,
             accepted_clutch_generation=accepted_target.clutch_generation,
+            accepted_joint_target_rad=list(accepted_target.joint_position_rad),
             output_applied=output_applied,
             control_state=ArmControlState.ACTIVE.value,
             recovery_event=recovery_event,
@@ -1229,10 +1275,9 @@ class SmoothQuestJakaSession:
                         evaluated_target.orientation_xyzw, current.orientation_xyzw
                     )
                 ),
-                accepted_joint_target_rad=list(accepted_target.joint_position_rad),
                 accepted_diagnostics=asdict(accepted_target.diagnostics),
             )
-        self._publish_event_record(record, detailed=detailed_record)
+        self._finish_control_tick(record, detailed=detailed_record)
         event_diagnostic_duration_ns += time.perf_counter_ns() - diagnostic_started_ns
         self._finish_control_timing(
             now_ns,
@@ -1729,11 +1774,25 @@ class SmoothQuestJakaSession:
             raise ValueError("hand joint and actuator ranges do not overlap")
         return joint_range, ctrl_range, valid_range
 
-    def _publish_event_record(
+    def _finish_control_tick(
         self, record: dict[str, Any], *, detailed: bool
     ) -> None:
-        """Publish one current record; retain only useful detailed history."""
+        """Finish shared gripper authorization, then publish bounded diagnostics."""
 
+        if self._shared_input_mode and self.latest_state is not None:
+            record["input_evidence"] = dict(self.latest_state.raw_source_metadata)
+        if self.parallel_gripper is not None:
+            now_ns = record["control_monotonic_ns"]
+            self.parallel_gripper.update(
+                authorized=self.arm_clutch.state is ArmClutchState.ENGAGED,
+                capture=self._gripper_reference_generation != self.reference_generation,
+                trigger=self.parallel_trigger.value,
+                source_ns=self.parallel_trigger.host_receive_monotonic_ns, now_ns=now_ns,
+            )
+            self._gripper_reference_generation = self.reference_generation
+            record["parallel_gripper_observation"] = asdict(self.parallel_gripper.observation)
+            record["parallel_gripper_command"] = (None if self.parallel_gripper.command is None
+                else asdict(self.parallel_gripper.command))
         self.latest_event_record = record
         if detailed:
             self.event_records.append(record)
@@ -1801,7 +1860,7 @@ class SmoothQuestJakaSession:
         mapping = self.arm_mapper.last_telemetry
         plant = self.mujoco_plant
         hand_positions = None
-        if plant is not None:
+        if plant is not None and plant.hand_available:
             hand_positions = plant.data.qpos[
                 plant.model.jnt_qposadr[
                     plant.model.actuator_trnid[plant.hand_actuator_ids, 0]
@@ -2054,6 +2113,31 @@ class SmoothQuestJakaSession:
             },
         }
 
+    def _update_singularity_rebase_zone(self, result):
+        """Latch one input rebase across a complete singularity incident."""
+        singularity_rebase_zone = (
+            result.reason.value == "NEAR_SINGULARITY"
+        )
+        was_active = self._singularity_rebase_zone_active
+        if singularity_rebase_zone:
+            self._singularity_rebase_zone_active = True
+            self._singularity_rebase_safe_cycles = 0
+        elif self._singularity_rebase_zone_active:
+            stable_normal = (
+                result.metrics.singularity_state == "NORMAL"
+                and not result.metrics.hard_stop_required
+            )
+            if stable_normal:
+                self._singularity_rebase_safe_cycles += 1
+                if self._singularity_rebase_safe_cycles >= 3:
+                    self._singularity_rebase_zone_active = False
+                    self._singularity_rebase_safe_cycles = 0
+            else:
+                # Slowdown, proximity, retreat from hard, and intermittent
+                # hard reads remain part of the same incident.
+                self._singularity_rebase_safe_cycles = 0
+        return singularity_rebase_zone and not was_active
+
     def _handle_rejection(self, timestamp_ns: int, reason: str) -> None:
         self.rejections[reason] += 1
         self.last_reason = reason
@@ -2102,6 +2186,7 @@ class SmoothQuestJakaSession:
             "shared_rejection_policy": self.rejection_policy,
             "continuation_intervention_count": self.continuation_intervention_count,
             "continuation_backtrack_count": self.continuation_backtrack_count,
+            "singularity_input_rebase_count": self.singularity_input_rebase_count,
             "control_compute_budget_ms": self.control_compute_budget_ms,
             "control_compute_budget_exhausted_count": (
                 self.control_compute_budget_exhausted_count
@@ -2181,10 +2266,12 @@ class SmoothQuestJakaSession:
     def _motion_statistics(self) -> dict[str, Any]:
         """Small aggregate diagnostics over the existing per-tick event log."""
 
+        events = list(self.event_records)  # bounded deque snapshot for report slicing
+
         predicted_peaks = np.zeros(6, dtype=float)
         velocity_hits = np.zeros(6, dtype=int)
         acceleration_hits = np.zeros(6, dtype=int)
-        for record in self.event_records:
+        for record in events:
             metrics = record.get("metrics") or {}
             predicted = metrics.get("predicted_output_joint_velocity_rad_s") or ()
             if len(predicted) == 6:
@@ -2196,24 +2283,24 @@ class SmoothQuestJakaSession:
                     acceleration_hits[int(index)] += 1
         fractions = [
             float(record["continuation_fraction"])
-            for record in self.event_records
+            for record in events
             if record.get("continuation_fraction") is not None
         ]
         backlogs = [
             (int(record["control_monotonic_ns"]), float(record["orientation_backlog_deg"]))
-            for record in self.event_records
+            for record in events
             if record.get("orientation_backlog_deg") is not None
         ]
         recovery_ms = None
         for current_index, (previous, current) in enumerate(
-            zip(self.event_records, self.event_records[1:]),
+            zip(events, events[1:]),
             start=1,
         ):
             if previous.get("arm_clutch_state") == "engaged" and current.get("arm_clutch_state") != "engaged":
                 release_ns = current.get("control_monotonic_ns")
                 if release_ns is None:
                     continue
-                for candidate in self.event_records[current_index:]:
+                for candidate in events[current_index:]:
                     if candidate.get("orientation_backlog_deg", float("inf")) <= 1.0:
                         recovery_ms = (candidate["control_monotonic_ns"] - release_ns) / 1e6
                         break

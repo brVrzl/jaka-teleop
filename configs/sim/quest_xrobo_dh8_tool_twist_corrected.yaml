@@ -1,0 +1,208 @@
+schema_version: quest_hts_jaka_mini2_live_demo.v1
+input:
+  required_hand: right
+  left_hand_required: false
+  head_pose_required_at_arm_capture: true
+  stale_after_ms: 250
+  engagement_schedule_s: []
+clutches:
+  arm_source: left_index_trigger
+  hand_source: left_grip_trigger
+  pressed_at: 0.75
+  released_at: 0.55
+  stale_after_ms: 150
+  input_recovery_timeout_ms: 10000
+  hand_reacquisition_ms: 200
+  require_release_before_first_press: true
+frames:
+  source_frame: quest_world
+  operator_frame: canonical_operator
+  robot_base_frame: future_robot_base
+  tcp_frame: desired_robot_tcp
+provisional_calibration:
+  calibration_id: quest_jaka_live_sim_demo_uncalibrated_v1
+  calibrated: false
+  notes: operator-aligned shared axis mapping; MuJoCo and bounded physical directions
+    confirmed 2026-07-29
+  operator_to_robot_basis:
+  - - 1.0
+    - 0.0
+    - 0.0
+  - - 0.0
+    - 0.0
+    - -1.0
+  - - 0.0
+    - 1.0
+    - 0.0
+  translation_scale_per_axis:
+  - 1.0
+  - 1.0
+  - 1.0
+  translation_deadband_m: 0.001
+  translation_enabled: true
+  orientation_enabled: true
+  orientation_scale: 1.0
+  orientation_scale_per_axis:
+  - 1.0
+  - 1.0
+  - 1.0
+  rotation_operator_to_robot_basis:
+  - - 1
+    - 0
+    - 0
+  - - 0
+    - 1
+    - 0
+  - - 0
+    - 0
+    - 1
+  orientation_deadband_deg: 2.0
+  maximum_relative_rotation_deg: 75.0
+  maximum_operator_displacement_m: 0.3
+  maximum_target_displacement_m: 0.2
+filter:
+  selected_profile: simulation_exploration
+  profiles:
+    simulation_exploration:
+      translation_min_cutoff: 1.2
+      translation_beta: 18.0
+      translation_derivative_cutoff: 1.0
+      rotation_min_cutoff: 1.5
+      rotation_beta: 4.0
+      rotation_derivative_cutoff: 1.0
+      maximum_filter_dt: 0.05
+rates:
+  input_buffer_capacity: 16
+  interpolation_delay_ms: 20
+  target_generation_hz: 60
+  ik_hz: 60
+  jaka_transport_hz: 125
+  mujoco_control_hz: 500
+  viewer_hz: 60
+shared_target_generation:
+  continuation_enabled: true
+  maximum_backtracks: 1
+  minimum_continuation_fraction: 0.03125
+  control_compute_budget_ms: 20.0
+  feasibility_acceleration_period_ns: 16666667
+  rejection_policy: hold_last_accepted_and_allow_operator_retreat
+  maximum_output_joint_velocity_rad_s: 3.141592653589793
+  maximum_output_joint_velocity_rad_s_per_joint:
+  - 3.141592653589793
+  - 3.141592653589793
+  - 3.141592653589793
+  - 3.141592653589793
+  - 3.141592653589793
+  - 3.141592653589793
+  maximum_output_joint_acceleration_rad_s2: 12.5663706144
+  maximum_periodic_joint_winding_rad: 5.0
+hand_retargeting:
+  enabled: true
+  calibration_path: configs/hand/quest_rh56_real_retarget.yaml
+  engagement: independent_left_grip_relative_entire_hand
+  align_on_grip: true
+  align_index_pinch_to_validated_pose: true
+  four_finger_relative:
+    gain: 1.0
+    dead_zone_rad: 0.015
+  thumb_close_relative:
+    gain: 1.0
+    dead_zone_rad: 0.008
+  thumb_lateral_relative:
+    gain: 1.0
+    dead_zone: 0.015
+simulation:
+  mjcf_path: assets/jaka_dh_8ms.xml
+  zero_gravity: true
+  arm_position_kp: 500.0
+  arm_position_kv: 50.0
+  hand_position_kp: 12.0
+  hand_position_kv: 2.0
+  integrator: implicitfast
+  initial_arm_joints_rad:
+  - 1.5707963268
+  - -0.6108652382
+  - -1.5707963268
+  - 0.1745329252
+  - 1.1344640138
+  - -0.2617993878
+  ik_gain: 0.7
+  ik_damping: 0.05
+  adaptive_damping_sigma_start: 0.025
+  adaptive_damping_sigma_full: 0.0125
+  adaptive_damping_max: 0.1
+  ik_max_step_rad: 0.04
+  ik_iterations: 24
+  ik_solver_mode: joint_limit_multibranch
+  ik_position_tolerance_m: 0.0025
+  maximum_jacobian_condition: 60.0
+  minimum_jacobian_singular_value: 0.0125
+  wrist_proximity_warning_deg: 15.0
+  jacobian_slowdown_condition: 48.0
+  minimum_singular_value_slowdown: 0.015625
+  jacobian_recovery_condition: 45.0
+  minimum_singular_value_recovery: 0.016875
+  singularity_direction_hysteresis_ratio: 0.01
+  jacobian_rotation_characteristic_length_m: 0.25
+  maximum_target_jump_m: 0.04
+  maximum_tcp_velocity_m_s: 1.0
+  maximum_tcp_angular_velocity_rad_s: 5.0
+  command_maximum_joint_jerk_rad_s3: 62.8318530718
+  command_position_tracking_frequency_rad_s: 10.0
+  joint_limit_margin_deg: 5.0
+  joint_limit_avoidance_zone_deg: 20.0
+  ik_orientation_tolerance_deg: 3.0
+  maximum_target_rotation_jump_deg: 8.0
+  maximum_joint_target_jump_rad: 0.22
+  isolated_rejection_hold_count: 30
+  reject_action: hold_last_safe_for_isolated_rejection_then_disengage
+  collision_policy: reject_new_contacts_relative_to_initial_model_contacts
+  tcp_body_name: jaka_dh_tcp
+  floor_height_m: -0.04
+hardware_adapter:
+  transport_mode: jaka_125hz_step1
+  transport_modes:
+    jaka_125hz_step1:
+      jaka_transport_hz: 125.0
+      servo_step_num: 1
+    jaka_62_5hz_step2:
+      jaka_transport_hz: 62.5
+      servo_step_num: 2
+  command_mode: edg_servo_j_absolute
+  servo_period_ms: 8.0
+  joint_order:
+  - jaka_joint_1
+  - jaka_joint_2
+  - jaka_joint_3
+  - jaka_joint_4
+  - jaka_joint_5
+  - jaka_joint_6
+  joint_angle_unit: rad
+  expected_tool_id: 0
+  expected_user_frame_id: 0
+  robot_base_transform: identity_jaka_base
+  tcp_transform: mjcf_rh56_R_hand_base_link_from_jaka_flange
+  command_stream_timeout_ms: 100.0
+  command_stream_warning_ms: 40.0
+  controlled_stop_timeout_ms: 500.0
+  fatal_communication_timeout_ms: 2000.0
+  excessive_tracking_error_abort_rad: 0.35
+  excessive_tracking_error_consecutive_cycles: 2
+  startup_alignment_tolerance_rad: 0.001
+  output_acceleration_hold_degraded_ms: 250.0
+  output_acceleration_hold_hard_stop_ms: 2000.0
+  maximum_consecutive_output_acceleration_hold_cycles: 250
+  startup_timing_grace_cycles: 25
+  limit_provenance:
+    servo_period: official_jaka_servoj_documentation
+    output_joint_speed_ceiling: official_jaka_servoj_documentation
+    configured_joint_speed_readback: unavailable_in_installed_sdk_v2_2_7
+    recoverable_output_joint_acceleration: project_selected
+    normal_output_joint_velocity: launcher_selected
+    nlf_defaults: official_filter_planner_defaults_not_hardware_limits
+axis_analysis:
+  right_hand_left_right_s: null
+  right_hand_forward_backward_s: null
+  right_hand_up_down_s: null
+precision_mapping:
+  rotation_frame: tool_local_reverse_twist

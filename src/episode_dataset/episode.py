@@ -96,13 +96,31 @@ class ControlSample:
     # ``None`` means that the hand snapshot was unavailable; staging records
     # that absence through its timing validity mask.
     force_observation: tuple[float, ...] | None = None
+    dataset_profile: str = "jaka_rh56_12d_v1"
+    # Read-only JAKA controller-cache provenance for the 7-D DH profile.
+    dh_cached_feedback: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "accepted_arm_q", _six(self.accepted_arm_q, "accepted_arm_q"))
         object.__setattr__(self, "arm_q_measured", _six(self.arm_q_measured, "arm_q_measured"))
         object.__setattr__(self, "arm_dq_measured", _six(self.arm_dq_measured, "arm_dq_measured"))
-        object.__setattr__(self, "hand_observation", _six(self.hand_observation, "hand_observation"))
-        object.__setattr__(self, "hand_target", _six(self.hand_target, "hand_target"))
+        if self.dataset_profile not in {"jaka_rh56_12d_v1", "jaka_dh_7d_v1", "jaka_dh_armstate6_action7_v1"}:
+            raise ValueError("unsupported dataset_profile")
+        if self.dataset_profile == "jaka_dh_armstate6_action7_v1" and self.hand_observation is not None:
+            raise ValueError("arm-state-only profile must not claim a measured DH observation")
+        if self.dataset_profile == "jaka_dh_armstate6_action7_v1" and self.hand_source != "unavailable":
+            raise ValueError("arm-state-only profile must mark DH observation unavailable")
+        for name in ("hand_observation", "hand_target"):
+            values = getattr(self, name)
+            if self.dataset_profile == "jaka_rh56_12d_v1":
+                object.__setattr__(self, name, _six(values, name))
+            elif values is not None:
+                values = tuple(float(value) for value in values)
+                if len(values) != 1 or not math.isfinite(values[0]) or not 0 <= values[0] <= 1:
+                    raise ValueError(f"DH {name} must contain one normalized value in [0, 1]")
+                object.__setattr__(self, name, values)
+        if self.dataset_profile != "jaka_rh56_12d_v1" and self.force_observation is not None:
+            raise ValueError("RH56 force channels are not DH feedback")
         object.__setattr__(self, "force_observation", _six(self.force_observation, "force_observation"))
         if self.tcp_pose_xyzw is not None:
             pose = tuple(float(value) for value in self.tcp_pose_xyzw)
@@ -234,9 +252,10 @@ class StartPrerequisites:
             raise ValueError("first AcceptedArmTarget is unavailable")
         if self.accepted.arm_q_measured is None:
             raise ValueError("initial measured arm state is unavailable")
-        if self.accepted.arm_dq_measured is None:
+        arm_state_only = self.accepted.dataset_profile == "jaka_dh_armstate6_action7_v1"
+        if self.accepted.arm_dq_measured is None and not arm_state_only:
             raise ValueError("initial measured/estimated arm velocity is unavailable")
-        if self.accepted.tcp_pose_xyzw is None:
+        if self.accepted.tcp_pose_xyzw is None and not arm_state_only:
             raise ValueError("initial measured/estimated TCP pose is unavailable")
         if not self.accepted.arm_trigger:
             raise ValueError("arm trigger is not held")
@@ -253,9 +272,9 @@ class StartPrerequisites:
             )
         if self.accepted.hand_target is None:
             raise ValueError("initial RH56 hold/target is unavailable")
-        if self.accepted.hand_observation is None:
+        if self.accepted.hand_observation is None and not arm_state_only:
             raise ValueError("initial RH56 observation/hold state is unavailable")
-        hand_delta = max(
+        hand_delta = 0.0 if arm_state_only else max(
             abs(target - observed)
             for target, observed in zip(
                 self.accepted.hand_target, self.accepted.hand_observation, strict=True
@@ -368,6 +387,8 @@ class CanonicalEpisodeWriter:
         self._final_metadata_provider = provider
 
     def begin(self, prerequisites: StartPrerequisites, *, camera_max_age_ns: int) -> None:
+        if prerequisites.accepted.dataset_profile != "jaka_rh56_12d_v1":
+            raise ValueError("canonical writer requires RH56; use the DH raw episode writer")
         if self._started:
             raise RuntimeError("episode already started")
         prerequisites.validate(camera_max_age_ns=camera_max_age_ns)
@@ -876,7 +897,7 @@ class CanonicalEpisodeWriter:
         for relative in ("metadata.json", "validation_report.json", "canonical/samples.jsonl"):
             path = self.partial_dir / relative
             if path.exists():
-                with path.open("rb") as handle:
+                with path.open("r+b" if os.name == "nt" else "rb") as handle:
                     os.fsync(handle.fileno())
 
     def _close_raw_handles(self) -> None:

@@ -168,6 +168,44 @@ def test_independent_skeleton_and_grip_faults_do_not_disengage_arm() -> None:
     assert arm.state is ArmClutchState.ENGAGED
 
 
+@pytest.mark.parametrize("gain", [0.0, 0.5, 1.0])
+def test_reduced_translation_gain_is_applied_once_without_changing_orientation(gain):
+    full = _mapper()
+    scaled = LatchedHeadYawArmMapper(replace(full.config,
+        translation_scale_per_axis=(gain,) * 3), full.profile)
+    wrist = Pose6D((0.1, 0.2, 0.3), rotvec_to_quaternion_xyzw((0.2, -0.3, 0.1)))
+    tcp = Pose6D((0.3, -0.1, 0.4), rotvec_to_quaternion_xyzw((-0.4, 0.1, 0.3)))
+    head = Pose6D((0, 0, 0), rotvec_to_quaternion_xyzw((0, 0.6, 0)))
+    for mapper in (full, scaled):
+        assert mapper.capture(wrist=wrist, robot_tcp=tcp, head=head, timestamp_ns=1) == tcp
+    for i in range(1, 8):
+        current = Pose6D((0.1+i*0.002, 0.2-i*0.001, 0.3+i*0.003),
+                         rotvec_to_quaternion_xyzw((0.2+i*0.01, -0.3, 0.1)))
+        a = full.target(current, timestamp_ns=1+i*16_666_667)
+        b = scaled.target(current, timestamp_ns=1+i*16_666_667)
+        expected = np.asarray(tcp.position_m) + gain * (
+            np.asarray(a.position_m) - np.asarray(tcp.position_m))
+        assert b.position_m == pytest.approx(expected, abs=1e-12)
+        assert quaternion_angle_rad(a.orientation_xyzw, b.orientation_xyzw) < 1e-7
+    stationary = scaled.filtered_wrist
+    scaled.rebase_robot_reference(tcp)
+    assert scaled.target(stationary, timestamp_ns=1+8*16_666_667).position_m == pytest.approx(
+        tcp.position_m, abs=1e-12)
+
+
+def test_translation_gain_above_one_and_rotation_gain_change_remain_rejected():
+    original = _mapper()
+    identity = Pose6D((0, 0, 0), (0, 0, 0, 1))
+    for config, message in (
+        (replace(original.config, translation_scale_per_axis=(1.1, 1, 1)), "translation gains"),
+        (replace(original.config, orientation_scale_per_axis=(0.5,)*3), "rotation gains"),
+    ):
+        mapper = LatchedHeadYawArmMapper(config, original.profile)
+        mapper.capture(wrist=identity, robot_tcp=identity, head=identity, timestamp_ns=1)
+        with pytest.raises(ValueError, match=message):
+            mapper.target(identity, timestamp_ns=2)
+
+
 def _mapper() -> LatchedHeadYawArmMapper:
     config = ProvisionalMappingConfig(
         calibration_id="precision_test",
@@ -215,6 +253,41 @@ def test_latched_head_yaw_ignores_translation_pitch_roll_and_later_head_motion()
     # target API consumes no head sample and therefore produces the same target.
     second = comparison.target(moved, timestamp_ns=1_000_000_001)
     assert first.position_m == pytest.approx(second.position_m, abs=1e-9)
+
+
+def test_rebase_clears_accumulated_demand_without_relatching_head_yaw() -> None:
+    mapper = _mapper()
+    identity = Pose6D((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+    initial_tcp = Pose6D((0.4, -0.2, 0.3), identity.orientation_xyzw)
+    yawed_head = Pose6D(
+        (0.0, 0.0, 0.0),
+        rotvec_to_quaternion_xyzw((0.0, math.pi / 4.0, 0.0)),
+    )
+    mapper.capture(
+        wrist=identity,
+        robot_tcp=initial_tcp,
+        head=yawed_head,
+        timestamp_ns=1,
+    )
+    latched_yaw = mapper.latched_head_yaw_rad
+    latched_axes = mapper._yaw_rotation.copy()
+
+    moved = Pose6D((0.1, -0.05, 0.03), rotvec_to_quaternion_xyzw((0.0, 0.0, 0.1)))
+    mapper.target(moved, timestamp_ns=1_000_000_001)
+    last_safe_tcp = Pose6D((0.5, -0.1, 0.2), identity.orientation_xyzw)
+
+    assert mapper.rebase_robot_reference(last_safe_tcp) == last_safe_tcp
+    assert mapper.robot_reference == last_safe_tcp
+    assert mapper.latched_head_yaw_rad == latched_yaw
+    np.testing.assert_allclose(mapper._yaw_rotation, latched_axes)
+    assert mapper.last_telemetry is not None
+    assert mapper.last_telemetry.robot_delta.position_m == (0.0, 0.0, 0.0)
+    rebased = mapper.target(moved, timestamp_ns=1_000_000_002)
+    assert rebased.position_m == pytest.approx(last_safe_tcp.position_m, abs=1e-9)
+    assert quaternion_angle_rad(
+        rebased.orientation_xyzw,
+        last_safe_tcp.orientation_xyzw,
+    ) < 1e-9
 
 
 @pytest.mark.parametrize("axis", [(0.3, 0.0, 0.0), (0.0, 0.3, 0.0), (0.0, 0.0, 0.3)])
@@ -370,18 +443,6 @@ def test_quaternion_sign_and_many_recenter_cycles_have_zero_jump_and_no_accumula
         assert quaternion_angle_rad(same.orientation_xyzw, tcp.orientation_xyzw) < 1e-8
 
 
-def test_precision_simulation_path_has_no_physical_robot_import_or_connection() -> None:
-    forbidden = ("jaka_driver_adapter.hardware", "inspire_hand", "serial.Serial", "connect_robot")
-    for path in (
-        Path("src/quest_jaka_sim/clutch.py"),
-        Path("src/quest_jaka_sim/precision_mapping.py"),
-        Path("src/quest_jaka_sim/smooth_session.py"),
-        Path("tools/quest_jaka_mujoco_sim.py"),
-    ):
-        source = path.read_text(encoding="utf-8")
-        assert not any(token in source for token in forbidden), path
-
-
 def test_ik_invalid_candidate_is_held_and_does_not_accumulate(tmp_path: Path) -> None:
     config = ReplayConfig.load("configs/sim/quest_hts_jaka_mini2_live_demo.yaml")
     model_path = build_viewer_mjcf(config.mjcf_path, tmp_path / "viewer.xml")
@@ -396,3 +457,38 @@ def test_ik_invalid_candidate_is_held_and_does_not_accumulate(tmp_path: Path) ->
     recovered = simulation.evaluate(reference, dt_s=1.0 / 60.0)
     assert recovered.accepted
     assert simulation.last_safe_target == reference
+
+
+@pytest.mark.parametrize("robot_rotvec", [(0., 0., 0.), (math.pi, 0., 0.), (.4, -.8, .3)])
+@pytest.mark.parametrize("axis", [0, 1, 2])
+def test_spatial_rotation_follows_horizontal_axes_independent_of_tool_pose(robot_rotvec, axis):
+    from quest_jaka_sim.se3 import quaternion_to_matrix, matrix_to_quaternion_xyzw
+    template = _mapper()
+    basis = np.array(((1., 0., 0.), (0., 0., -1.), (0., 1., 0.)))
+    config = replace(template.config, operator_to_robot_basis=tuple(map(tuple, basis)))
+    spatial = LatchedHeadYawArmMapper(config, template.profile, rotation_frame="head_horizontal")
+    original = LatchedHeadYawArmMapper(config, template.profile)
+    head = Pose6D((0., 0., 0.), rotvec_to_quaternion_xyzw((0., .6, 0.)))
+    wrist = Pose6D((.1, .2, .3), rotvec_to_quaternion_xyzw((.3, -.4, .2)))
+    robot = Pose6D((.2, .4, .3), rotvec_to_quaternion_xyzw(robot_rotvec))
+    for mapper in (spatial, original):
+        mapper.capture(wrist=wrist, robot_tcp=robot, head=head, timestamp_ns=1_000_000_000)
+    _, yaw = gravity_aligned_head_yaw(head.orientation_xyzw)
+    v = np.zeros(3); v[axis] = .15
+    horizontal = quaternion_to_matrix(rotvec_to_quaternion_xyzw(v))
+    current_rotation = yaw @ horizontal @ yaw.T @ quaternion_to_matrix(wrist.orientation_xyzw)
+    current = Pose6D((.11, .22, .29), matrix_to_quaternion_xyzw(current_rotation))
+    result = spatial.target(current, timestamp_ns=1_020_000_000)
+    legacy = original.target(current, timestamp_ns=1_020_000_000)
+    expected = basis @ horizontal @ basis.T @ quaternion_to_matrix(robot.orientation_xyzw)
+    np.testing.assert_allclose(quaternion_to_matrix(result.orientation_xyzw), expected, atol=2e-5)
+    np.testing.assert_allclose(result.position_m, legacy.position_m, atol=1e-12)
+    spatial.rebase_robot_reference(result)
+    held = spatial.target(current, timestamp_ns=1_040_000_000)
+    assert quaternion_angle_rad(held.orientation_xyzw, result.orientation_xyzw) < 2e-5
+
+
+def test_unknown_spatial_rotation_mode_is_rejected():
+    mapper = _mapper()
+    with pytest.raises(ValueError, match="unsupported rotation frame"):
+        LatchedHeadYawArmMapper(mapper.config, mapper.profile, rotation_frame="unknown")

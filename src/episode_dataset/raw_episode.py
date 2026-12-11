@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import OrderedDict
 from datetime import datetime, timezone
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -86,7 +87,13 @@ class RawEpisodeWriter:
         dataset_fps: int = 30,
         metadata: Mapping[str, Any] | None = None,
         video_codec: str = "mp4v",
+        dataset_profile: str = "jaka_rh56_12d_v1",
     ) -> None:
+        if dataset_profile not in {"jaka_rh56_12d_v1", "jaka_dh_7d_v1", "jaka_dh_armstate6_action7_v1"}:
+            raise ValueError("unsupported dataset_profile")
+        self.dataset_profile = dataset_profile
+        self.action_width = 12 if dataset_profile == "jaka_rh56_12d_v1" else 7
+        self.state_width = 6 if dataset_profile == "jaka_dh_armstate6_action7_v1" else self.action_width
         self.root = Path(root).resolve()
         self.task_name = str(task_name)
         self.operator = str(operator)
@@ -143,6 +150,7 @@ class RawEpisodeWriter:
     def begin(self, prerequisites: StartPrerequisites, *, camera_max_age_ns: int) -> None:
         if self._started:
             raise RuntimeError("episode already started")
+        self._validate_profile(prerequisites.accepted)
         prerequisites.validate(camera_max_age_ns=camera_max_age_ns)
         if self.final_dir.exists() or self.partial_dir.exists():
             raise FileExistsError(self.final_dir)
@@ -263,9 +271,10 @@ class RawEpisodeWriter:
         if self._last_timestamp_ns is not None and sample.timestamp_ns <= self._last_timestamp_ns:
             raise ValueError("canonical timestamp must increase strictly")
         control = sample.control
+        self._validate_profile(control)
         if (
             control.arm_q_measured is None
-            or control.hand_observation is None
+            or (control.hand_observation is None and self.state_width != 6)
             or control.accepted_arm_q is None
             or control.hand_target is None
         ):
@@ -280,7 +289,7 @@ class RawEpisodeWriter:
                 "timestamp_ns": int(sample.timestamp_ns),
                 "observation.state": [
                     *control.arm_q_measured,
-                    *control.hand_observation,
+                    *(control.hand_observation or ()),
                 ],
                 "action": [
                     *control.accepted_arm_q,
@@ -288,6 +297,16 @@ class RawEpisodeWriter:
                 ],
             }
         )
+        if self.dataset_profile == "jaka_dh_7d_v1":
+            self._append_audit("dh_feedback", {
+                **dict(control.dh_cached_feedback),
+                "frame_index": int(sample.frame_index),
+                "timestamp_ns": int(sample.timestamp_ns),
+                "clock": "host_monotonic_ns",
+                "source": "controller_cache",
+                "position_normalized": control.hand_observation[0],
+                "target_normalized": control.hand_target[0],
+            })
         self._frame_quality_rows.append(
             {
                 "frame_index": int(sample.frame_index),
@@ -309,6 +328,73 @@ class RawEpisodeWriter:
     def flush_pending(self) -> None:
         for handle in self._audit_handles.values():
             handle.flush()
+
+    def import_aligned_rows(self, records, *, reviewed_success: bool = False) -> Path:
+        """Materialize already-recorded DH samples without inventing live arming evidence."""
+        if self.dataset_profile not in {"jaka_dh_armstate6_action7_v1", "jaka_dh_7d_v1"} or self._started:
+            raise ValueError("aligned import requires a new DH writer")
+        self.partial_dir.mkdir(parents=True, exist_ok=False)
+        (self.partial_dir / "audit").mkdir()
+        self._started = True
+        self._write_episode_metadata({
+            **self._metadata_extra, "format_version": RAW_EPISODE_FORMAT_VERSION,
+            "episode_uuid": self.episode_uuid, "task_name": self.task_name,
+            "task_instruction": self.task_name, "operator": self.operator,
+            "fps": self._dataset_fps, "num_frames": 0,
+            "success_label": "success" if reviewed_success else "unlabeled",
+            "files": {"fixed_camera": "fixed_camera.mp4", "wrist_camera": "wrist_camera.mp4",
+                      "frames": "frames.parquet"},
+            "quest_recorded": False, "depth_recorded": False, "tcp_recorded": False,
+            "imported_from_raw_archive": True,
+        })
+        try:
+            for row, workspace_rgb, wrist_rgb, provenance in records:
+                if row["frame_index"] != len(self._rows):
+                    raise ValueError("import frame indices must be contiguous")
+                if self._last_timestamp_ns is not None and row["timestamp_ns"] <= self._last_timestamp_ns:
+                    raise ValueError("import timestamps must increase")
+                if len(row["observation.state"]) != self.state_width:
+                    raise ValueError("imported observation state width does not match profile")
+                if len(row["action"]) != self.action_width:
+                    raise ValueError("imported action width does not match profile")
+                if self._start_ns is None:
+                    self._start_ns = row["timestamp_ns"]
+                self._write_video("fixed_camera", workspace_rgb)
+                self._write_video("wrist_camera", wrist_rgb)
+                self._rows.append(row)
+                self._append_audit("source_alignment", provenance)
+                if self.dataset_profile == "jaka_dh_7d_v1":
+                    cache = provenance.get("dh_cached_feedback") or {}
+                    from .dh_state import measured_state7
+                    checked = measured_state7({
+                        "arm_measured_rad": row["observation.state"][:6],
+                        "timestamp_ns": row["timestamp_ns"],
+                        "dh_cache_query_valid": True,
+                        "dh_cached_feedback": cache,
+                    })
+                    if checked != row["observation.state"]:
+                        raise ValueError("DH cache does not match imported state")
+                    self._append_audit("dh_feedback", {
+                        **cache,
+                        "frame_index": row["frame_index"],
+                        "timestamp_ns": row["timestamp_ns"],
+                        "clock": "host_monotonic_ns",
+                        "source": "controller_cache",
+                        "position_normalized": checked[-1],
+                        "target_normalized": row["action"][-1],
+                    })
+                self._frame_quality_rows.append({"frame_index": row["frame_index"],
+                    "action_status": "accepted", "timing_valid": True,
+                    "arm_trigger": False, "hand_grip": False,
+                    "nominal_slot_index": row["frame_index"], "missed_slots_before": 0,
+                    "missed_slots_after": 0})
+                self._last_timestamp_ns = row["timestamp_ns"]
+            return self.finalize(EpisodeStatus.COMPLETED, termination_reason="offline_materialization",
+                                 trigger_release_monotonic_ns=None)
+        except BaseException:
+            self._close_videos()
+            self._close_audit_handles()
+            raise
 
     def finalize(
         self,
@@ -472,11 +558,11 @@ class RawEpisodeWriter:
                 ),
                 "observation.state": pa.array(
                     [row["observation.state"] for row in self._rows],
-                    type=pa.list_(pa.float32(), 12),
+                    type=pa.list_(pa.float32(), self.state_width),
                 ),
                 "action": pa.array(
                     [row["action"] for row in self._rows],
-                    type=pa.list_(pa.float32(), 12),
+                    type=pa.list_(pa.float32(), self.action_width),
                 ),
             }
         )
@@ -524,7 +610,55 @@ class RawEpisodeWriter:
         self._write_episode_metadata(metadata)
 
     def _write_episode_metadata(self, payload: Mapping[str, Any]) -> None:
+        payload = dict(payload)
+        payload["dataset_profile"] = self.dataset_profile
+        if self.dataset_profile != "jaka_rh56_12d_v1":
+            payload["channel_order"] = {
+                "observation.state": [f"arm_q{joint}_actual" for joint in range(1, 7)] + (["dh_position_actual"] if self.state_width == 7 else []),
+                "action": [f"arm_q{joint}_accepted" for joint in range(1, 7)] + ["dh_position_target"],
+            }
+            payload["units"] = {"observation.state[0:6]": "rad", "action[0:6]": "rad",
+                                "action[6:7]": "normalized_0_1"}
+            if self.state_width == 7:
+                payload["units"]["observation.state[6:7]"] = "normalized_0_1"
+            payload["dh_feedback_required"] = self.state_width == 7
+            payload["dh_measured_state_in_observation"] = self.state_width == 7
+            payload["dh_state_source"] = (
+                "controller_cache" if self.state_width == 7 else "unavailable"
+            )
+            payload["dh_state_timestamp_semantics"] = (
+                "controller_query_completion_not_device_sample"
+            )
+            payload["dh_position_semantics"] = (
+                "normalized_reported_position_0_closed_1_open"
+            )
+            payload["dh_device_position_scale"] = 1000
+            payload["dh_device_freshness_verified"] = False
         self._write_json(self.partial_dir / "episode.json", payload)
+
+    def _validate_profile(self, control) -> None:
+        if control.dataset_profile != self.dataset_profile:
+            raise ValueError("control and writer dataset profiles differ")
+        if self.dataset_profile == "jaka_dh_7d_v1":
+            from .dh_state import validate_controller_cache
+
+            if control.hand_observation is None:
+                raise ValueError("DH recording requires measured controller-cache feedback")
+            try:
+                checked = validate_controller_cache(
+                    control.dh_cached_feedback,
+                    control.host_monotonic_ns,
+                )
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    "DH recording requires valid fresh causal controller-cache feedback"
+                ) from exc
+            if not math.isclose(
+                checked / 1000.0,
+                control.hand_observation[0],
+                abs_tol=1e-9,
+            ):
+                raise ValueError("DH observation does not match controller-cache feedback")
 
     @staticmethod
     def _write_json(path: Path, payload: Mapping[str, Any]) -> None:
@@ -538,5 +672,5 @@ class RawEpisodeWriter:
 
     @staticmethod
     def _fsync_file(path: Path) -> None:
-        with path.open("rb") as handle:
+        with path.open("r+b" if os.name == "nt" else "rb") as handle:
             os.fsync(handle.fileno())

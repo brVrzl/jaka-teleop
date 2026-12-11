@@ -11,6 +11,7 @@ from embodiment_core.robot_limits import (
 )
 from jaka_driver_adapter.palm_target_ik import (
     directional_joint_limit_scale,
+    project_outward_joint_delta,
     safe_joint_limits_rad,
 )
 from quest_jaka_sim import ReplayConfig, SharedJakaTargetGenerator
@@ -228,3 +229,21 @@ def test_directional_joint_limit_scale_covers_all_six_joints() -> None:
         assert directional_joint_limit_scale(
             joints, -np.eye(6)[index] * 0.01, margin_rad=margin, avoidance_zone_rad=zone
         ) == pytest.approx(0.0)
+
+def test_joint_limit_projection_preserves_tangent_motion() -> None:
+    margin = math.radians(5.0)
+    zone = math.radians(20.0)
+    joints = np.zeros(6)
+    joints[4] = safe_joint_limits_rad(margin)[4][1] - math.radians(2.0)
+    delta = np.asarray([0.01, -0.02, 0.03, -0.04, 0.05, 0.06])
+
+    projected = project_outward_joint_delta(
+        joints,
+        delta,
+        margin_rad=margin,
+        avoidance_zone_rad=zone,
+    )
+
+    expected = delta.copy()
+    expected[4] = 0.0
+    assert projected == pytest.approx(expected)

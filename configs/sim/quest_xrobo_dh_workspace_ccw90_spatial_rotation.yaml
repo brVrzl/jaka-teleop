@@ -1,0 +1,88 @@
+base_config: configs/sim/quest_xrobo_shadow.yaml
+schema_version: quest_xrobo_dh_shadow.v1
+hand_retargeting:
+  enabled: false
+hardware_adapter:
+  transport_mode: jaka_41_667hz_step1_controller_validated
+  transport_modes:
+    jaka_125hz_step1:
+      jaka_transport_hz: 125.0
+      servo_step_num: 1
+    jaka_62_5hz_step2:
+      jaka_transport_hz: 62.5
+      servo_step_num: 2
+    jaka_62_5hz_step1_controller_validated:
+      jaka_transport_hz: 62.5
+      servo_step_num: 1
+    jaka_41_667hz_step1_controller_validated:
+      jaka_transport_hz: 41.666666666666664
+      servo_step_num: 1
+    jaka_41_667hz_step3:
+      jaka_transport_hz: 41.666666666666664
+      servo_step_num: 3
+simulation:
+  end_effector_component: assets/dh_pge_50_26_proxy.xml
+  tcp_body_name: jaka_dh_tcp
+provisional_calibration:
+  calibration_id: quest_jaka_live_sim_demo_uncalibrated_v1
+  calibrated: false
+  notes: operator-aligned shared axis mapping; MuJoCo and bounded physical directions
+    confirmed 2026-07-29
+  operator_to_robot_basis:
+  - - 1.0
+    - 0.0
+    - 0.0
+  - - 0.0
+    - 0.0
+    - -1.0
+  - - 0.0
+    - 1.0
+    - 0.0
+  translation_scale_per_axis:
+  - 1.0
+  - 1.0
+  - 1.0
+  translation_deadband_m: 0.001
+  translation_enabled: true
+  orientation_enabled: true
+  orientation_scale: 1.0
+  orientation_scale_per_axis:
+  - 1.0
+  - 1.0
+  - 1.0
+  rotation_operator_to_robot_basis:
+  - - 1
+    - 0
+    - 0
+  - - 0
+    - 1
+    - 0
+  - - 0
+    - 0
+    - 1
+  orientation_deadband_deg: 2.0
+  maximum_relative_rotation_deg: 75.0
+  maximum_operator_displacement_m: 0.3
+  maximum_target_displacement_m: 0.2
+parallel_gripper:
+  actuators:
+  - dh_left_position
+  - dh_right_position
+  open_position:
+  - 0.0
+  - 0.0
+  closed_position:
+  - -0.013
+  - -0.013
+  maximum_rate: 1.0
+viewer_camera:
+  show_target_markers: false
+  lookat:
+  - 0.02
+  - 0.24
+  - 0.25
+  distance: 1.0
+  azimuth: -130
+  elevation: -25
+precision_mapping:
+  rotation_frame: head_horizontal
